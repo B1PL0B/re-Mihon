@@ -46,17 +46,24 @@ jobs:
     needs: get_tag
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Checkout tag (SHA-256 safe)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.get_tag.outputs.tag }}
+        run: |
+          set -e
+          AUTH=$(printf "x-access-token:%s" "$GH_TOKEN" | base64 -w0)
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" \
+            clone --depth 1 --branch "$TAG" "https://github.com/${{ github.repository }}.git" .
 
       - name: Set up JDK
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         with:
           java-version-file: .github/.java-version
           distribution: temurin
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
 
       - name: Decode signing keystore
         run: echo "$SIGNING_KEY" | base64 -d > "${{ runner.temp }}/release.keystore"
@@ -81,7 +88,7 @@ jobs:
           mv app/build/outputs/apk/release/app-x86_64-release.apk "re-mihon-x86_64-${TAG}.apk"
 
       - name: Upload APK artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: re-mihon-apks
           path: |
@@ -98,12 +105,12 @@ jobs:
 
     steps:
       - name: Download APK artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: re-mihon-apks
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           tag_name: ${{ needs.get_tag.outputs.tag }}
           name: re:Mihon ${{ needs.get_tag.outputs.tag }}
