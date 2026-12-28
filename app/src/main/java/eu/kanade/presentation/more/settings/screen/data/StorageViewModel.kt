@@ -350,7 +350,9 @@ class StorageViewModel(
 
         fun sizeFor(filter: CategoryFilter): Long = when (filter) {
             CategoryFilter.All -> totalBytes
-            CategoryFilter.Default -> entries.filter { it.isInLibrary && it.categoryIds.isEmpty() }.sumOf { it.sizeBytes }
+            CategoryFilter.Default -> entries.filter {
+                it.isInLibrary && it.categoryIds.isEmpty()
+            }.sumOf { it.sizeBytes }
             CategoryFilter.NotInLibrary -> entries.filter { !it.isInLibrary }.sumOf { it.sizeBytes }
             is CategoryFilter.User -> entries.filter { it.isInLibrary && filter.categoryId in it.categoryIds }
                 .sumOf { it.sizeBytes }

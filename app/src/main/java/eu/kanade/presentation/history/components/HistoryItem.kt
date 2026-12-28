@@ -109,11 +109,21 @@ fun HistoryItem(
                     onClick = onClickPin,
                     size = 36.dp,
                     containerColor = if (isPinned) palette.primaryAccent else palette.iconButton,
-                    contentColor = if (isPinned) palette.onPrimaryAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                    contentDescription = stringResource(if (isPinned) MR.strings.action_unpin else MR.strings.action_pin),
+                    contentColor = if (isPinned) {
+                        palette.onPrimaryAccent
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    contentDescription = stringResource(
+                        if (isPinned) MR.strings.action_unpin else MR.strings.action_pin,
+                    ),
                 ) {
                     Icon(
-                        imageVector = if (isPinned) MaterialSymbols.RoundedFilled.Keep else MaterialSymbols.Rounded.Keep,
+                        imageVector = if (isPinned) {
+                            MaterialSymbols.RoundedFilled.Keep
+                        } else {
+                            MaterialSymbols.Rounded.Keep
+                        },
                         contentDescription = null,
                         modifier = Modifier.size(17.dp),
                     )

@@ -42,7 +42,13 @@ fun ChapterHeader(
 ) {
     val palette = LocalExpressivePalette.current
     val badgeBg = if (palette.isDark) palette.primaryAccent.copy(alpha = 0.15f) else palette.lavender
-    val badgeBorder = if (palette.isDark) palette.primaryAccent.copy(alpha = 0.22f) else palette.lavender.copy(alpha = 0.5f)
+    val badgeBorder = if (palette.isDark) {
+        palette.primaryAccent.copy(
+            alpha = 0.22f,
+        )
+    } else {
+        palette.lavender.copy(alpha = 0.5f)
+    }
     val badgeText = if (palette.isDark) palette.primaryAccent else palette.onAccent
 
     Column(

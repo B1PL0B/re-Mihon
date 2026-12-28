@@ -127,7 +127,9 @@ object SettingsMainScreen : Screen() {
                             is RowModel.Spacer -> Spacer(Modifier.height(12.dp))
                             is RowModel.Entry -> {
                                 val item = row.item
-                                val selected = twoPane && navigator.items.firstOrNull()?.let { it::class == item.screen::class } == true
+                                val selected =
+                                    twoPane &&
+                                        navigator.items.firstOrNull()?.let { it::class == item.screen::class } == true
                                 val itemBg = if (selected) palette.navDockPill else palette.surface
                                 ExpressiveGroupItem(
                                     index = row.indexInGroup,

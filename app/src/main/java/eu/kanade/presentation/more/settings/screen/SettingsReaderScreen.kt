@@ -44,7 +44,8 @@ object SettingsReaderScreen : SearchableSettings {
             ),
             Preference.PreferenceItem.SliderPreference(
                 preference = readerPref.autoDetectLongStripRatio,
-                valueRange = ReaderPreferences.AUTO_LONG_STRIP_RATIO_MIN..ReaderPreferences.AUTO_LONG_STRIP_RATIO_MAX step 5,
+                valueRange =
+                ReaderPreferences.AUTO_LONG_STRIP_RATIO_MIN..ReaderPreferences.AUTO_LONG_STRIP_RATIO_MAX step 5,
                 title = stringResource(MR.strings.pref_auto_detect_long_strip_ratio),
                 valueText = { "${it / 10}.${it % 10}×" },
                 visible = autoDetectLongStrip,

@@ -125,23 +125,24 @@ class StorageScreen : Screen() {
                 )
             },
         ) { contentPadding ->
-            val categoryShares = remember(state.categories, state.hasDefault, state.hasNotInLibrary, state.entries, state.totalBytes) {
-                if (state.totalBytes <= 0L) {
-                    emptyList()
-                } else {
-                    buildList {
-                        if (state.hasDefault) {
-                            add(state.sizeFor(StorageViewModel.CategoryFilter.Default))
-                        }
-                        state.categories.forEach { cat ->
-                            add(state.sizeFor(StorageViewModel.CategoryFilter.User(cat.id, cat.name)))
-                        }
-                        if (state.hasNotInLibrary) {
-                            add(state.sizeFor(StorageViewModel.CategoryFilter.NotInLibrary))
-                        }
-                    }.filter { it > 0L }
+            val categoryShares =
+                remember(state.categories, state.hasDefault, state.hasNotInLibrary, state.entries, state.totalBytes) {
+                    if (state.totalBytes <= 0L) {
+                        emptyList()
+                    } else {
+                        buildList {
+                            if (state.hasDefault) {
+                                add(state.sizeFor(StorageViewModel.CategoryFilter.Default))
+                            }
+                            state.categories.forEach { cat ->
+                                add(state.sizeFor(StorageViewModel.CategoryFilter.User(cat.id, cat.name)))
+                            }
+                            if (state.hasNotInLibrary) {
+                                add(state.sizeFor(StorageViewModel.CategoryFilter.NotInLibrary))
+                            }
+                        }.filter { it > 0L }
+                    }
                 }
-            }
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -276,13 +277,19 @@ class StorageScreen : Screen() {
                             val filters = buildList {
                                 add(StorageViewModel.CategoryFilter.All to stringResource(MR.strings.all))
                                 if (state.hasDefault) {
-                                    add(StorageViewModel.CategoryFilter.Default to stringResource(MR.strings.label_default))
+                                    add(
+                                        StorageViewModel.CategoryFilter.Default to
+                                            stringResource(MR.strings.label_default),
+                                    )
                                 }
                                 state.categories.forEach { cat ->
                                     add(StorageViewModel.CategoryFilter.User(cat.id, cat.name) to cat.name)
                                 }
                                 if (state.hasNotInLibrary) {
-                                    add(StorageViewModel.CategoryFilter.NotInLibrary to stringResource(MR.strings.storage_not_in_library))
+                                    add(
+                                        StorageViewModel.CategoryFilter.NotInLibrary to
+                                            stringResource(MR.strings.storage_not_in_library),
+                                    )
                                 }
                             }
 
@@ -292,7 +299,11 @@ class StorageScreen : Screen() {
                                 Surface(
                                     shape = CircleShape,
                                     color = if (selected) palette.primaryAccent else palette.surface,
-                                    contentColor = if (selected) palette.onPrimaryAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    contentColor = if (selected) {
+                                        palette.onPrimaryAccent
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                                     onClick = { viewModel.selectCategory(filter) },
                                 ) {
                                     Text(

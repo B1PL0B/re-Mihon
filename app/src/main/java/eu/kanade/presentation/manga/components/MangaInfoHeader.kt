@@ -40,12 +40,6 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -58,10 +52,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -69,11 +67,13 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -223,7 +223,14 @@ fun MangaActionRow(
         // Primary Add / In library pill
         val pillBg = if (favorite) palette.primaryAccent else palette.iconButton
         val pillFg = if (favorite) palette.onPrimaryAccent else MaterialTheme.colorScheme.onSurface
-        val pillBorder = if (favorite) null else BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
+        val pillBorder = if (favorite) {
+            null
+        } else {
+            BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+            )
+        }
 
         Surface(
             modifier = Modifier
@@ -246,7 +253,11 @@ fun MangaActionRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = if (favorite) MaterialSymbols.RoundedFilled.Favorite else MaterialSymbols.Rounded.Favorite,
+                    imageVector = if (favorite) {
+                        MaterialSymbols.RoundedFilled.Favorite
+                    } else {
+                        MaterialSymbols.Rounded.Favorite
+                    },
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -637,7 +648,12 @@ private fun MangaAndSourceTitlesLarge(
         MangaCover.Book(
             modifier = Modifier
                 .fillMaxWidth(0.62f)
-                .shadow(elevation = 14.dp, shape = OrganicCoverShape, ambientColor = palette.primaryAccent, spotColor = palette.primaryAccent)
+                .shadow(
+                    elevation = 14.dp,
+                    shape = OrganicCoverShape,
+                    ambientColor = palette.primaryAccent,
+                    spotColor = palette.primaryAccent,
+                )
                 .border(1.dp, palette.primaryAccent.copy(alpha = 0.22f), OrganicCoverShape),
             data = ImageRequest.Builder(LocalContext.current)
                 .data(manga)
@@ -682,7 +698,12 @@ private fun MangaAndSourceTitlesSmall(
         MangaCover.Book(
             modifier = Modifier
                 .width(120.dp)
-                .shadow(elevation = 14.dp, shape = OrganicCoverShape, ambientColor = palette.primaryAccent, spotColor = palette.primaryAccent)
+                .shadow(
+                    elevation = 14.dp,
+                    shape = OrganicCoverShape,
+                    ambientColor = palette.primaryAccent,
+                    spotColor = palette.primaryAccent,
+                )
                 .border(1.dp, palette.primaryAccent.copy(alpha = 0.22f), OrganicCoverShape),
             data = ImageRequest.Builder(LocalContext.current)
                 .data(manga)
@@ -746,7 +767,10 @@ private fun ColumnScope.MangaContentInfo(
     }
 
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp, if (centered) Alignment.CenterHorizontally else Alignment.Start),
+        horizontalArrangement = Arrangement.spacedBy(
+            6.dp,
+            if (centered) Alignment.CenterHorizontally else Alignment.Start,
+        ),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Surface(
@@ -926,7 +950,6 @@ private fun descriptionAnnotator(loadImages: Boolean, linkStyle: SpanStyle) = re
         ),
     )
 }
-
 
 @Composable
 private fun TagsChip(
