@@ -26,7 +26,7 @@ Based on [**mihonapp/mihon**](https://github.com/mihonapp/mihon) [**v0.21.0**](h
 ## Summary of Changes from Mihon v0.21.0
 
 ### Brand, Typography & Themes
-- **Version `1.0.0` & renamed to `re:Mihon`** with a custom **blue `み` ring emblem** (`#F8FAFC` light-slate canvas, `#E2E8F0` outer ring, `#0EA5E9` rounded top-right arc, `#0052A3` → `#0EA5E9` gradient glyph traced as a pure cubic Bezier vector `<path>`) applied across:
+- **Version `1.0.0`, package `app.remihon` & renamed to `re:Mihon`** with a custom **blue `み` ring emblem** (`#F8FAFC` light-slate canvas, `#E2E8F0` outer ring, `#0EA5E9` rounded top-right arc, `#0052A3` → `#0EA5E9` gradient glyph traced as a pure cubic Bezier vector `<path>`) applied across:
   - Adaptive launcher icons (`main` + `debug` overrides, scaled inside the safe zone) and Material You monochrome themed icon
   - Light splash screen (`#F8FAFC`) with Android 12+ `72dp`-safe icon and dark status/navigation bar icons (`windowLightStatusBar` / `windowLightNavigationBar`)
   - Launcher shortcut colors (`@color/icon_background` / `@color/accent_blue`), tight white tintable in-app/notification mark (`ic_mihon`), and `.github/assets/logo.svg`
