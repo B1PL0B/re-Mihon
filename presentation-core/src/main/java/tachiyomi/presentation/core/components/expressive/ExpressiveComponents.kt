@@ -477,7 +477,11 @@ fun ExpressiveSegmentedTabs(
                 tabs.forEachIndexed { index, title ->
                     val active = index == selectedIndex
                     val textColor by animateColorAsState(
-                        targetValue = if (active) palette.onPrimaryAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                        targetValue = if (active) {
+                            palette.onPrimaryAccent
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                         animationSpec = tween(220),
                         label = "segTabColor",
                     )
