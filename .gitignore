@@ -1,0 +1,68 @@
+# Build files
+.gradle/
+.kotlin/
+build/
+**/build/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# IDE files
+*.iml
+.idea/*
+!.idea/icon.svg
+.vscode/
+/captures
+
+# Configuration & secrets
+keystore.properties
+local.properties
+*.jks
+*.keystore
+google-services.json
+
+# AI agent instructions, plans & session logs
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+GOAL.md
+PROGRESS.md
+TODO.md
+PLAN.md
+NOTES.md
+.agents/
+.agent/
+.claude/
+.codex/
+.cursor/
+.gemini/
+.windsurf/
+.aider*
+.copilot*
+*.prompt.md
+
+# Changelogs
+CHANGELOG*.md
+changelog*.md
+CHANGES*.md
+fastlane/**/changelogs/
+
+# Local design drafts, archives & scratch files
+/*.html
+/*.zip
+/*.png
+/*.jpg
+/*.jpeg
+/*.mp4
+*.log
+*.tmp
+*.bak
+*.orig
+*.swp
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
