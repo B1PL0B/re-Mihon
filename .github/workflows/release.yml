@@ -71,7 +71,9 @@ jobs:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
 
       - name: Build release APKs (updater enabled, telemetry disabled)
-        run: ./gradlew :app:assembleRelease -Pdist=foss -Penable-updater=true --console=plain
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease -Pdist=foss -Penable-updater=true --console=plain
         env:
           storeFile: ${{ runner.temp }}/release.keystore
           storePassword: ${{ secrets.KEY_STORE_PASSWORD }}
