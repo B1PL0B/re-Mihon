@@ -18,9 +18,11 @@ import eu.kanade.tachiyomi.source.model.SManga
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tachiyomi.domain.history.interactor.GetTotalReadDuration
+import tachiyomi.domain.history.repository.HistoryRepository
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.MANGA_HAS_UNREAD
@@ -30,6 +32,11 @@ import tachiyomi.domain.manga.interactor.GetLibraryManga
 import tachiyomi.domain.track.interactor.GetTracksPerManga
 import tachiyomi.domain.track.model.Track
 import tachiyomi.source.local.isLocal
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.TextStyle
+import java.util.Locale
 
 @Inject
 @ViewModelKey
@@ -38,6 +45,7 @@ class StatsViewModel(
     private val downloadManager: DownloadManager,
     private val getLibraryManga: GetLibraryManga,
     private val getTotalReadDuration: GetTotalReadDuration,
+    private val historyRepository: HistoryRepository,
     private val getTracksPerManga: GetTracksPerManga,
     private val preferences: LibraryPreferences,
     private val trackerManager: TrackerManager,
@@ -58,13 +66,22 @@ class StatsViewModel(
             val scoredMangaTrackerMap = getScoredMangaTrackMap(mangaTrackMap)
 
             val meanScore = getTrackMeanScore(scoredMangaTrackerMap)
+            val totalReadDuration = getTotalReadDuration.await()
+            val totalChapterCount = distinctLibraryManga.sumOf { it.totalChapters }.toInt()
+            val readChapterCount = distinctLibraryManga.sumOf { it.readCount }.toInt()
 
             val overviewStatData = StatsData.Overview(
                 libraryMangaCount = distinctLibraryManga.size,
                 completedMangaCount = distinctLibraryManga.count {
                     it.manga.status.toInt() == SManga.COMPLETED && it.unreadCount == 0L
                 },
-                totalReadDuration = getTotalReadDuration.await(),
+                totalReadDuration = totalReadDuration,
+            )
+
+            val activityStatData = computeActivityStats(
+                totalReadDuration = totalReadDuration,
+                totalChapterCount = totalChapterCount,
+                readChapterCount = readChapterCount,
             )
 
             val titlesStatData = StatsData.Titles(
@@ -74,8 +91,8 @@ class StatsViewModel(
             )
 
             val chaptersStatData = StatsData.Chapters(
-                totalChapterCount = distinctLibraryManga.sumOf { it.totalChapters }.toInt(),
-                readChapterCount = distinctLibraryManga.sumOf { it.readCount }.toInt(),
+                totalChapterCount = totalChapterCount,
+                readChapterCount = readChapterCount,
                 downloadCount = downloadManager.getDownloadCount(),
             )
 
@@ -88,12 +105,67 @@ class StatsViewModel(
             state.update {
                 StatsScreenState.Success(
                     overview = overviewStatData,
+                    activity = activityStatData,
                     titles = titlesStatData,
                     chapters = chaptersStatData,
                     trackers = trackersStatData,
                 )
             }
         }
+    }
+
+    private suspend fun computeActivityStats(
+        totalReadDuration: Long,
+        totalChapterCount: Int,
+        readChapterCount: Int,
+    ): StatsData.Activity {
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val countsByDay = HashMap<LocalDate, Int>()
+
+        val historyEntries = try {
+            historyRepository.getHistory("").first()
+        } catch (_: Exception) {
+            emptyList()
+        }
+
+        historyEntries.forEach { entry ->
+            val readAt = entry.readAt?.toEpochMilliseconds() ?: return@forEach
+            if (readAt <= 0L) return@forEach
+            val day = Instant.ofEpochMilli(readAt).atZone(zone).toLocalDate()
+            countsByDay[day] = (countsByDay[day] ?: 0) + 1
+        }
+
+        // Keep streak alive if user read yesterday and hasn't opened a chapter yet today
+        var streak = 0
+        var cursor = if ((countsByDay[today] ?: 0) > 0) today else today.minusDays(1)
+        while ((countsByDay[cursor] ?: 0) > 0) {
+            streak++
+            cursor = cursor.minusDays(1)
+        }
+
+        val last7Days = (6 downTo 0).map { daysAgo ->
+            val date = today.minusDays(daysAgo.toLong())
+            StatsData.Activity.DayCount(
+                label = date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(3),
+                count = countsByDay[date] ?: 0,
+                isToday = daysAgo == 0,
+            )
+        }
+
+        val unreadChapters = (totalChapterCount - readChapterCount).coerceAtLeast(0)
+        val avgMsPerChapter = if (readChapterCount > 0 && totalReadDuration > 0L) {
+            (totalReadDuration / readChapterCount).coerceIn(MIN_AVG_MS_PER_CHAPTER, MAX_AVG_MS_PER_CHAPTER)
+        } else {
+            DEFAULT_AVG_MS_PER_CHAPTER
+        }
+        val estimatedBacklogHours = (unreadChapters * avgMsPerChapter) / 3_600_000.0
+
+        return StatsData.Activity(
+            streakDays = streak,
+            last7Days = last7Days,
+            estimatedBacklogHours = estimatedBacklogHours,
+        )
     }
 
     private fun getGlobalUpdateItemCount(libraryManga: List<LibraryManga>): Int {
@@ -148,5 +220,11 @@ class StatsViewModel(
     private fun get10PointScore(track: Track): Double {
         val service = trackerManager.get(track.trackerId)!!
         return service.get10PointScore(track)
+    }
+
+    companion object {
+        private const val MIN_AVG_MS_PER_CHAPTER = 60_000L // 1 min
+        private const val MAX_AVG_MS_PER_CHAPTER = 1_800_000L // 30 min
+        private const val DEFAULT_AVG_MS_PER_CHAPTER = 300_000L // 5 min fallback
     }
 }

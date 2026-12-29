@@ -3,24 +3,34 @@ package eu.kanade.presentation.more.settings.screen
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.text.format.Formatter
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MultiChoiceSegmentedButtonRow
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,8 +44,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -48,6 +62,7 @@ import eu.kanade.presentation.more.settings.screen.data.StorageScreen
 import eu.kanade.presentation.more.settings.widget.BasePreferenceWidget
 import eu.kanade.presentation.more.settings.widget.PrefsHorizontalPadding
 import eu.kanade.presentation.util.relativeTimeSpanString
+import eu.kanade.tachiyomi.data.backup.BackupFileValidator
 import eu.kanade.tachiyomi.data.backup.create.BackupCreateWorker
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreWorker
 import eu.kanade.tachiyomi.data.export.LibraryExporter
@@ -72,6 +87,7 @@ import tachiyomi.domain.storage.service.StoragePreferences
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.TextButton
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.theme.LocalExpressivePalette
 import tachiyomi.presentation.core.util.collectAsState
 
 object SettingsDataScreen : SearchableSettings {
@@ -210,6 +226,13 @@ object SettingsDataScreen : SearchableSettings {
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.label_backup),
             preferenceItems = listOf(
+                // Last backup status + integrity check
+                Preference.PreferenceItem.CustomPreference(
+                    title = stringResource(MR.strings.label_backup),
+                ) {
+                    LastBackupStatusCard(lastAutoBackup = lastAutoBackup)
+                },
+
                 // Manual actions
                 Preference.PreferenceItem.CustomPreference(
                     title = stringResource(restorePreferenceKeyString),
@@ -277,6 +300,142 @@ object SettingsDataScreen : SearchableSettings {
                 ),
             ),
         )
+    }
+
+    private data class BackupHealth(
+        val fileCount: Int = 0,
+        val latestName: String? = null,
+        val latestSizeBytes: Long = 0L,
+        val latestModified: Long = 0L,
+        val isValidGzip: Boolean = false,
+        val loaded: Boolean = false,
+    )
+
+    @Composable
+    private fun LastBackupStatusCard(lastAutoBackup: Long) {
+        val context = LocalContext.current
+        val palette = LocalExpressivePalette.current
+        val storagePreferences = remember { context.appGraph.storagePreferences }
+        val storageDir by storagePreferences.baseStorageDirectory.collectAsState()
+
+        val health by produceState(initialValue = BackupHealth(), storageDir, lastAutoBackup) {
+            value = withContext(Dispatchers.IO) {
+                try {
+                    val base = UniFile.fromUri(context, storageDir.toUri())
+                    val autoDir = base?.findFile("autobackup")
+                    val files = autoDir?.listFiles { _, name ->
+                        name != null && (name.endsWith(".tachibk") || name.endsWith(".proto.gz"))
+                    }.orEmpty()
+                        .filter { it.isFile }
+                        .sortedByDescending { it.lastModified() }
+                    val latest = files.firstOrNull()
+                    if (latest == null) {
+                        BackupHealth(loaded = true)
+                    } else {
+                        BackupHealth(
+                            fileCount = files.size,
+                            latestName = latest.name,
+                            latestSizeBytes = latest.length().coerceAtLeast(0L),
+                            latestModified = latest.lastModified(),
+                            isValidGzip = BackupFileValidator.isValidGzipBackup(context, latest.uri),
+                            loaded = true,
+                        )
+                    }
+                } catch (_: Exception) {
+                    BackupHealth(loaded = true)
+                }
+            }
+        }
+
+        val statusColor = when {
+            !health.loaded -> MaterialTheme.colorScheme.onSurfaceVariant
+            health.latestName == null -> MaterialTheme.colorScheme.onSurfaceVariant
+            health.isValidGzip -> palette.mint
+            else -> MaterialTheme.colorScheme.error
+        }
+        val statusLabel = when {
+            !health.loaded -> "Checking..."
+            health.latestName == null -> "None yet"
+            health.isValidGzip -> "Verified"
+            else -> "Corrupt"
+        }
+
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PrefsHorizontalPadding, vertical = 4.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = palette.surface,
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Latest backup",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = statusColor.copy(alpha = 0.14f),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(statusColor),
+                            )
+                            Text(
+                                text = statusLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = statusColor,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+
+                if (health.latestName != null) {
+                    val sizeText = Formatter.formatShortFileSize(context, health.latestSizeBytes)
+                    val ageText = relativeTimeSpanString(
+                        if (health.latestModified > 0L) health.latestModified else lastAutoBackup,
+                    )
+                    Text(
+                        text = health.latestName.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(0.dp))
+                    Text(
+                        text = "$sizeText · $ageText · ${health.fileCount} saved",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    Text(
+                        text = "No automatic backups found in autobackup folder.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
     }
 
     @Composable

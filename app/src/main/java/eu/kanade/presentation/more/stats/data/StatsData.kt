@@ -8,6 +8,18 @@ sealed interface StatsData {
         val totalReadDuration: Long,
     ) : StatsData
 
+    data class Activity(
+        val streakDays: Int,
+        val last7Days: List<DayCount>,
+        val estimatedBacklogHours: Double,
+    ) : StatsData {
+        data class DayCount(
+            val label: String,
+            val count: Int,
+            val isToday: Boolean,
+        )
+    }
+
     data class Titles(
         val globalUpdateItemCount: Int,
         val startedMangaCount: Int,

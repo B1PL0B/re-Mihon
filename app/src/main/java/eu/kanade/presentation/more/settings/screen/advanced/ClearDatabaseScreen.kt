@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -38,8 +40,6 @@ import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.browse.components.SourceIcon
-import eu.kanade.presentation.components.AppBar
-import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import mihon.core.metro.AppCoroutineScope
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.rounded.FlipToBack
 import mihon.icons.materialsymbols.rounded.SelectAll
 import tachiyomi.domain.history.repository.HistoryRepository
@@ -60,11 +61,14 @@ import tachiyomi.domain.source.model.Source
 import tachiyomi.domain.source.model.SourceWithCount
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.LazyColumnWithAction
+import tachiyomi.presentation.core.components.expressive.ExpressiveCircleButton
+import tachiyomi.presentation.core.components.expressive.ExpressiveHeader
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.presentation.core.theme.LocalExpressivePalette
 import tachiyomi.presentation.core.util.selectedBackground
 
 class ClearDatabaseScreen : Screen() {
@@ -137,30 +141,50 @@ class ClearDatabaseScreen : Screen() {
                     )
                 }
 
+                val palette = LocalExpressivePalette.current
                 Scaffold(
-                    topBar = { scrollBehavior ->
-                        AppBar(
+                    containerColor = palette.bg,
+                    topBar = {
+                        ExpressiveHeader(
                             title = stringResource(MR.strings.pref_clear_database),
-                            navigateUp = navigator::pop,
-                            actions = {
-                                if (s.items.isNotEmpty()) {
-                                    AppBarActions(
-                                        actions = listOf(
-                                            AppBar.Action(
-                                                title = stringResource(MR.strings.action_select_all),
-                                                icon = MaterialSymbols.Rounded.SelectAll,
-                                                onClick = viewModel::selectAll,
-                                            ),
-                                            AppBar.Action(
-                                                title = stringResource(MR.strings.action_select_inverse),
-                                                icon = MaterialSymbols.Rounded.FlipToBack,
-                                                onClick = viewModel::invertSelection,
-                                            ),
-                                        ),
+                            applyStatusBarPadding = true,
+                            backgroundColor = palette.bg,
+                            leading = {
+                                ExpressiveCircleButton(
+                                    onClick = navigator::pop,
+                                    contentDescription = stringResource(MR.strings.action_bar_up_description),
+                                ) {
+                                    Icon(
+                                        imageVector = MaterialSymbols.AutoMirroredRounded.ArrowBack,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(22.dp),
                                     )
                                 }
                             },
-                            scrollBehavior = scrollBehavior,
+                            actions = {
+                                if (s.items.isNotEmpty()) {
+                                    ExpressiveCircleButton(
+                                        onClick = viewModel::selectAll,
+                                        contentDescription = stringResource(MR.strings.action_select_all),
+                                    ) {
+                                        Icon(
+                                            imageVector = MaterialSymbols.Rounded.SelectAll,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                    ExpressiveCircleButton(
+                                        onClick = viewModel::invertSelection,
+                                        contentDescription = stringResource(MR.strings.action_select_inverse),
+                                    ) {
+                                        Icon(
+                                            imageVector = MaterialSymbols.Rounded.FlipToBack,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            },
                         )
                     },
                 ) { contentPadding ->

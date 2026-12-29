@@ -6,12 +6,16 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -21,7 +25,6 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import dev.zacsweers.metrox.viewmodel.metroViewModel
-import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.WarningBanner
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.backup.create.BackupCreateWorker
@@ -33,12 +36,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.LabeledCheckbox
 import tachiyomi.presentation.core.components.LazyColumnWithAction
 import tachiyomi.presentation.core.components.SectionCard
+import tachiyomi.presentation.core.components.expressive.ExpressiveCircleButton
+import tachiyomi.presentation.core.components.expressive.ExpressiveHeader
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.theme.LocalExpressivePalette
 
 class CreateBackupScreen : Screen() {
 
@@ -64,12 +72,26 @@ class CreateBackupScreen : Screen() {
             }
         }
 
+        val palette = LocalExpressivePalette.current
         Scaffold(
+            containerColor = palette.bg,
             topBar = {
-                AppBar(
+                ExpressiveHeader(
                     title = stringResource(MR.strings.pref_create_backup),
-                    navigateUp = navigator::pop,
-                    scrollBehavior = it,
+                    applyStatusBarPadding = true,
+                    backgroundColor = palette.bg,
+                    leading = {
+                        ExpressiveCircleButton(
+                            onClick = navigator::pop,
+                            contentDescription = stringResource(MR.strings.action_bar_up_description),
+                        ) {
+                            Icon(
+                                imageVector = MaterialSymbols.AutoMirroredRounded.ArrowBack,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    },
                 )
             },
         ) { contentPadding ->

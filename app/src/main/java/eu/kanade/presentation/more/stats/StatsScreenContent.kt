@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +72,9 @@ fun StatsScreenContent(
     ) {
         item(key = "overview_hero") {
             OverviewHeroCard(state.overview)
+        }
+        item(key = "reading_activity") {
+            ReadingActivityCard(state.activity)
         }
         item(key = "chapter_progress") {
             ChapterProgressCard(state.chapters)
@@ -199,6 +203,158 @@ private fun HeroStatPill(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReadingActivityCard(data: StatsData.Activity) {
+    val palette = LocalExpressivePalette.current
+    val maxCount = remember(data.last7Days) {
+        data.last7Days.maxOfOrNull { it.count }?.coerceAtLeast(1) ?: 1
+    }
+    val weeklyTotal = remember(data.last7Days) {
+        data.last7Days.sumOf { it.count }
+    }
+    val streakLabel = if (data.streakDays > 0) {
+        "${data.streakDays}d streak"
+    } else {
+        "No streak yet"
+    }
+    val backlogLabel = remember(data.estimatedBacklogHours) {
+        when {
+            data.estimatedBacklogHours < 1.0 -> "<1h backlog"
+            data.estimatedBacklogHours >= 100.0 -> "~${data.estimatedBacklogHours.toInt()}h backlog"
+            else -> "~%.1fh backlog".format(Locale.ENGLISH, data.estimatedBacklogHours)
+        }
+    }
+    val todayColor = palette.primaryAccent
+    val pastBarColor = if (palette.isDark) {
+        palette.primaryAccent.copy(alpha = 0.35f)
+    } else {
+        palette.primaryAccent.copy(alpha = 0.28f)
+    }
+    val emptyBarColor = palette.iconButton
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = palette.surface,
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column {
+                    Text(
+                        text = "Last 7 days",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "$weeklyTotal entries read · $backlogLabel",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = if (data.streakDays > 0) {
+                        palette.primaryAccent
+                    } else {
+                        palette.iconButton
+                    },
+                ) {
+                    Text(
+                        text = streakLabel,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = if (data.streakDays > 0) {
+                            palette.onPrimaryAccent
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            // Lightweight Canvas 7-day bar chart (zero charting library overhead)
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(84.dp),
+            ) {
+                val count = data.last7Days.size.coerceAtLeast(1)
+                val slotWidth = size.width / count
+                val barWidth = (slotWidth * 0.48f).coerceAtLeast(12f)
+                val minBarHeight = 8f
+                val corner = CornerRadius(barWidth / 2f, barWidth / 2f)
+
+                data.last7Days.forEachIndexed { index, day ->
+                    val fraction = day.count.toFloat() / maxCount.toFloat()
+                    val barHeight = if (day.count > 0) {
+                        (size.height * fraction).coerceAtLeast(minBarHeight * 2f)
+                    } else {
+                        minBarHeight
+                    }
+                    val left = slotWidth * index + (slotWidth - barWidth) / 2f
+                    val top = size.height - barHeight
+                    val color = when {
+                        day.count == 0 -> emptyBarColor
+                        day.isToday -> todayColor
+                        else -> pastBarColor
+                    }
+                    drawRoundRect(
+                        color = color,
+                        topLeft = Offset(left, top),
+                        size = Size(barWidth, barHeight),
+                        cornerRadius = corner,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                data.last7Days.forEach { day ->
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = if (day.count > 0) day.count.toString() else "·",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (day.isToday) FontWeight.Bold else FontWeight.Normal,
+                            color = if (day.isToday) {
+                                palette.primaryAccent
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = day.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (day.isToday) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         }
     }

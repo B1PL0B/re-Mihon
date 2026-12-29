@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.backup
 
+import android.content.Context
 import android.net.Uri
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.backup.models.BackupTracking
@@ -10,6 +11,7 @@ import tachiyomi.domain.source.service.SourceManager
 
 @Inject
 class BackupFileValidator(
+    private val context: Context,
     private val sourceManager: SourceManager,
     private val trackerManager: TrackerManager,
     private val backupDecoder: BackupDecoder,
@@ -21,13 +23,15 @@ class BackupFileValidator(
      * @return List of missing sources or missing trackers.
      */
     suspend fun validate(uri: Uri): Results {
+        verifyGzipHeader(uri)
+
         val trackerIds = mutableSetOf<Int>()
         val backup = try {
             backupDecoder.decodeMetadata(uri, TrackedManga.serializer()) { manga ->
                 manga.tracking.mapTo(trackerIds) { it.syncId }
             }.backup
         } catch (e: Exception) {
-            throw IllegalStateException(e)
+            throw IllegalStateException("This backup file is corrupted or incomplete.", e)
         }
 
         val sources = backup.backupSources.associate { it.sourceId to it.name }
@@ -53,6 +57,26 @@ class BackupFileValidator(
         return Results(missingSources, missingTrackers)
     }
 
+    private fun verifyGzipHeader(uri: Uri) {
+        val stream = try {
+            context.contentResolver.openInputStream(uri)
+        } catch (e: Exception) {
+            throw IllegalStateException("Unable to open the selected backup file.", e)
+        } ?: throw IllegalStateException("Unable to open the selected backup file.")
+
+        stream.use { input ->
+            val header = ByteArray(2)
+            val bytesRead = input.read(header)
+            if (bytesRead < 2) {
+                throw IllegalStateException("This backup file is empty (0 bytes).")
+            }
+            val isGzip = header[0] == GZIP_MAGIC_BYTE_0 && header[1] == GZIP_MAGIC_BYTE_1
+            if (!isGzip) {
+                throw IllegalStateException("This file is not a valid Mihon/re:Mihon backup (.tachibk).")
+            }
+        }
+    }
+
     data class Results(
         val missingSources: List<String>,
         val missingTrackers: List<String>,
@@ -63,4 +87,22 @@ class BackupFileValidator(
     private class TrackedManga(
         @ProtoNumber(18) val tracking: List<BackupTracking> = emptyList(),
     )
+
+    companion object {
+        private const val GZIP_MAGIC_BYTE_0: Byte = 0x1F
+        private const val GZIP_MAGIC_BYTE_1: Byte = 0x8B.toByte()
+
+        fun isValidGzipBackup(context: Context, uri: Uri): Boolean {
+            return try {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    val header = ByteArray(2)
+                    input.read(header) == 2 &&
+                        header[0] == GZIP_MAGIC_BYTE_0 &&
+                        header[1] == GZIP_MAGIC_BYTE_1
+                } ?: false
+            } catch (_: Exception) {
+                false
+            }
+        }
+    }
 }

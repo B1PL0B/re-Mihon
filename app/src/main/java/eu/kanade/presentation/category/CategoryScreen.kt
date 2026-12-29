@@ -4,30 +4,33 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.category.components.CategoryFloatingActionButton
 import eu.kanade.presentation.category.components.CategoryListItem
-import eu.kanade.presentation.components.AppBar
 import eu.kanade.tachiyomi.ui.category.CategoryScreenState
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import tachiyomi.domain.category.model.Category
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.expressive.ExpressiveCircleButton
+import tachiyomi.presentation.core.components.expressive.ExpressiveHeader
 import tachiyomi.presentation.core.components.material.Scaffold
-import tachiyomi.presentation.core.components.material.padding
-import tachiyomi.presentation.core.components.material.topSmallPaddingValues
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
-import tachiyomi.presentation.core.util.plus
+import tachiyomi.presentation.core.theme.LocalExpressivePalette
 
 @Composable
 fun CategoryScreen(
@@ -39,12 +42,26 @@ fun CategoryScreen(
     navigateUp: () -> Unit,
 ) {
     val lazyListState = rememberLazyListState()
+    val palette = LocalExpressivePalette.current
     Scaffold(
-        topBar = { scrollBehavior ->
-            AppBar(
+        containerColor = palette.bg,
+        topBar = {
+            ExpressiveHeader(
                 title = stringResource(MR.strings.action_edit_categories),
-                navigateUp = navigateUp,
-                scrollBehavior = scrollBehavior,
+                applyStatusBarPadding = true,
+                backgroundColor = palette.bg,
+                leading = {
+                    ExpressiveCircleButton(
+                        onClick = navigateUp,
+                        contentDescription = stringResource(MR.strings.action_bar_up_description),
+                    ) {
+                        Icon(
+                            imageVector = MaterialSymbols.AutoMirroredRounded.ArrowBack,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                },
             )
         },
         floatingActionButton = {
@@ -99,10 +116,13 @@ private fun CategoryContent(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = lazyListState,
-        contentPadding = paddingValues +
-            topSmallPaddingValues +
-            PaddingValues(horizontal = MaterialTheme.padding.medium),
-        verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+        contentPadding = PaddingValues(
+            top = paddingValues.calculateTopPadding() + 6.dp,
+            bottom = paddingValues.calculateBottomPadding() + 88.dp,
+            start = 16.dp,
+            end = 16.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(
             items = categoriesState,
@@ -120,4 +140,5 @@ private fun CategoryContent(
     }
 }
 
-private val Category.key inline get() = "category-$id"
+private val Category.key: Long
+    get() = id

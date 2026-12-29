@@ -55,13 +55,17 @@ import eu.kanade.tachiyomi.ui.browse.extension.details.ExtensionDetailsViewModel
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.rounded.Eyeglasses2
 import mihon.icons.materialsymbols.rounded.Settings
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
+import tachiyomi.presentation.core.components.expressive.ExpressiveCircleButton
+import tachiyomi.presentation.core.components.expressive.ExpressiveHeader
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.theme.LocalExpressivePalette
 
 @Composable
 fun ExtensionDetailsScreen(
@@ -76,12 +80,27 @@ fun ExtensionDetailsScreen(
     onClickIncognito: (Boolean) -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
+    val palette = LocalExpressivePalette.current
 
     Scaffold(
-        topBar = { scrollBehavior ->
-            AppBar(
+        containerColor = palette.bg,
+        topBar = {
+            ExpressiveHeader(
                 title = stringResource(MR.strings.label_extension_info),
-                navigateUp = navigateUp,
+                applyStatusBarPadding = true,
+                backgroundColor = palette.bg,
+                leading = {
+                    ExpressiveCircleButton(
+                        onClick = navigateUp,
+                        contentDescription = stringResource(MR.strings.action_bar_up_description),
+                    ) {
+                        Icon(
+                            imageVector = MaterialSymbols.AutoMirroredRounded.ArrowBack,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                },
                 actions = {
                     AppBarActions(
                         actions = listOf(
@@ -100,7 +119,6 @@ fun ExtensionDetailsScreen(
                         ),
                     )
                 },
-                scrollBehavior = scrollBehavior,
             )
         },
     ) { paddingValues ->
