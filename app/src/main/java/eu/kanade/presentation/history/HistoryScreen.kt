@@ -112,6 +112,7 @@ fun HistoryScreen(
             } else {
                 HistoryScreenContent(
                     history = it,
+                    searchQuery = state.searchQuery,
                     contentPadding = contentPadding,
                     onClickCover = { history -> onClickCover(history.mangaId) },
                     onClickResume = { history -> onClickResume(history.mangaId, history.chapterId) },
@@ -127,6 +128,7 @@ fun HistoryScreen(
 @Composable
 private fun HistoryScreenContent(
     history: List<HistoryUiModel>,
+    searchQuery: String?,
     contentPadding: PaddingValues,
     onClickCover: (HistoryWithRelations) -> Unit,
     onClickResume: (HistoryWithRelations) -> Unit,
@@ -143,8 +145,14 @@ private fun HistoryScreenContent(
     }
 
     val palette = LocalExpressivePalette.current
-    val latestItem = remember(history) {
-        history.firstOrNull { it is HistoryUiModel.Item } as? HistoryUiModel.Item
+    val latestItem = remember(history, searchQuery) {
+        if (!searchQuery.isNullOrEmpty()) {
+            null
+        } else {
+            history
+                .filterIsInstance<HistoryUiModel.Item>()
+                .maxByOrNull { it.item.readAt?.toEpochMilliseconds() ?: 0L }
+        }
     }
 
     FastScrollLazyColumn(

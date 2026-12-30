@@ -41,7 +41,9 @@ class ChapterRepositoryImpl(
     ): List<Chapter> {
         return database.transactionWithResult {
             if (removedIds.isNotEmpty()) {
-                database.chapterQueries.removeChaptersWithIds(removedIds)
+                removedIds.chunked(900).forEach { chunk ->
+                    database.chapterQueries.removeChaptersWithIds(chunk)
+                }
             }
             val existing = added.map { it.mangaId }
                 .distinct()
@@ -114,9 +116,13 @@ class ChapterRepositoryImpl(
     }
 
     override suspend fun getChaptersByMangaIds(mangaIds: List<Long>): Map<Long, List<Chapter>> {
-        return database.chapterQueries
-            .getChaptersByMangaIds(mangaIds, ::mapChapter)
-            .awaitAsList()
+        if (mangaIds.isEmpty()) return emptyMap()
+        return mangaIds.chunked(900)
+            .flatMap { chunk ->
+                database.chapterQueries
+                    .getChaptersByMangaIds(chunk, ::mapChapter)
+                    .awaitAsList()
+            }
             .groupBy { it.mangaId }
     }
 

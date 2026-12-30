@@ -7,6 +7,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
@@ -16,6 +17,7 @@ import tachiyomi.domain.history.model.History
 import tachiyomi.domain.history.model.HistoryUpdate
 import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.domain.history.repository.HistoryRepository
+import kotlin.time.Instant
 
 @Inject
 @SingleIn(AppScope::class)
@@ -42,6 +44,13 @@ class HistoryRepositoryImpl(
             .awaitAsOne()
     }
 
+    override suspend fun getReadTimestampsSince(since: Long): List<Long> {
+        return database.historyQueries
+            .getReadTimestampsSince(Instant.fromEpochMilliseconds(since))
+            .awaitAsList()
+            .map { it.toEpochMilliseconds() }
+    }
+
     override suspend fun getHistoryByMangaId(mangaId: Long): List<History> {
         return database.historyQueries
             .getHistoryByMangaId(mangaId, HistoryMapper::mapHistory)
@@ -49,11 +58,15 @@ class HistoryRepositoryImpl(
     }
 
     override suspend fun getHistoryByMangaIds(mangaIds: List<Long>): Map<Long, List<History>> {
-        return database.historyQueries
-            .getHistoryByMangaIds(mangaIds) { mangaId, id, chapterId, readAt, readDuration ->
-                mangaId to HistoryMapper.mapHistory(id, chapterId, readAt, readDuration)
+        if (mangaIds.isEmpty()) return emptyMap()
+        return mangaIds.chunked(SQLITE_MAX_BIND_PARAMS)
+            .flatMap { chunk ->
+                database.historyQueries
+                    .getHistoryByMangaIds(chunk) { mangaId, id, chapterId, readAt, readDuration ->
+                        mangaId to HistoryMapper.mapHistory(id, chapterId, readAt, readDuration)
+                    }
+                    .awaitAsList()
             }
-            .awaitAsList()
             .groupBy({ it.first }, { it.second })
     }
 
@@ -61,6 +74,7 @@ class HistoryRepositoryImpl(
         try {
             database.historyQueries.resetHistoryById(historyId)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             logcat(LogPriority.ERROR, throwable = e)
         }
     }
@@ -69,6 +83,7 @@ class HistoryRepositoryImpl(
         try {
             database.historyQueries.resetHistoryByMangaId(mangaId)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             logcat(LogPriority.ERROR, throwable = e)
         }
     }
@@ -78,6 +93,7 @@ class HistoryRepositoryImpl(
             database.historyQueries.removeAllHistory()
             true
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             logcat(LogPriority.ERROR, throwable = e)
             false
         }
@@ -95,7 +111,12 @@ class HistoryRepositoryImpl(
                 readDuration = historyUpdate.sessionReadDuration,
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             logcat(LogPriority.ERROR, throwable = e)
         }
+    }
+
+    companion object {
+        private const val SQLITE_MAX_BIND_PARAMS = 900
     }
 }

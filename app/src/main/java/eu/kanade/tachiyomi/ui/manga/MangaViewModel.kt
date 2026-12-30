@@ -1031,14 +1031,18 @@ class MangaViewModel(
     }
 
     fun toggleAllSelection(selected: Boolean) {
-        selectedChapterIds.value = if (selected) allChapters.orEmpty().mapTo(HashSet()) { it.id } else emptySet()
+        val visibleChapters = successState?.processedChapters.orEmpty()
+        selectedChapterIds.value = if (selected) visibleChapters.mapTo(HashSet()) { it.chapter.id } else emptySet()
         selectedPositions[0] = -1
         selectedPositions[1] = -1
     }
 
     fun invertSelection() {
         val selectedIds = selectedChapterIds.value
-        selectedChapterIds.value = allChapters.orEmpty().filterNot { it.id in selectedIds }.mapTo(HashSet()) { it.id }
+        val visibleChapters = successState?.processedChapters.orEmpty()
+        selectedChapterIds.value = visibleChapters
+            .filterNot { it.chapter.id in selectedIds }
+            .mapTo(HashSet()) { it.chapter.id }
         selectedPositions[0] = -1
         selectedPositions[1] = -1
     }

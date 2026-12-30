@@ -320,7 +320,8 @@ class LibraryViewModel(
                     else ->
                         entry.value
                             .mapNotNull { trackerMap[it.trackerId]?.get10PointScore(it) }
-                            .average()
+                            .takeIf { it.isNotEmpty() }
+                            ?.average()
                 }
             }
         }

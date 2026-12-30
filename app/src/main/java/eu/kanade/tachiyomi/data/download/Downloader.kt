@@ -473,6 +473,8 @@ class Downloader(
                             page.status = Page.State.LoadPage
                             try {
                                 page.imageUrl = download.source.getImageUrl(page)
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (e: Throwable) {
                                 page.status = Page.State.Error(e)
                             }
@@ -507,7 +509,7 @@ class Downloader(
             }
             cache.addChapter(chapterDirname, mangaDir, download.manga)
 
-            DiskUtil.createNoMediaFile(tmpDir, context)
+            DiskUtil.createNoMediaFile(mangaDir, context)
 
             download.status = Download.State.DOWNLOADED
         } catch (error: Throwable) {
@@ -597,9 +599,11 @@ class Downloader(
             }
             emit(file)
         }
-            // Retry 3 times, waiting 2, 4 and 8 seconds between attempts.
-            .retryWhen { _, attempt ->
-                if (attempt < 3) {
+            // Retry transient errors up to 3 times; skip non-transient HTTP 401/403/404/410
+            .retryWhen { cause, attempt ->
+                val isPermanentHttp = cause is eu.kanade.tachiyomi.network.HttpException &&
+                    cause.code in NON_RETRYABLE_HTTP_CODES
+                if (!isPermanentHttp && attempt < 3) {
                     delay((2L shl attempt.toInt()).seconds)
                     true
                 } else {
@@ -619,15 +623,17 @@ class Downloader(
     private fun copyImageFromCache(cacheFile: File, tmpDir: UniFile, filename: String): UniFile {
         // Delete temp file if it exists
         tmpDir.findFile("$filename.tmp")?.delete()
-        val tmpFile = tmpDir.createFile("$filename.tmp")!!
+        val tmpFile = tmpDir.createFile("$filename.tmp")
+            ?: throw java.io.IOException("Failed to create temp file $filename.tmp")
         cacheFile.inputStream().use { input ->
             tmpFile.openOutputStream().use { output ->
                 input.copyTo(output)
             }
         }
-        val extension = ImageUtil.findImageType(cacheFile.inputStream()) ?: return tmpFile
-        tmpFile.renameTo("$filename.${extension.extension}")
-        cacheFile.delete()
+        val extension = cacheFile.inputStream().use { ImageUtil.findImageType(it) } ?: return tmpFile
+        if (tmpFile.renameTo("$filename.${extension.extension}")) {
+            cacheFile.delete()
+        }
         return tmpFile
     }
 
@@ -848,6 +854,7 @@ class Downloader(
         const val WARNING_NOTIF_TIMEOUT_MS = 30_000L
         const val CHAPTERS_PER_SOURCE_QUEUE_WARNING_THRESHOLD = 15
         private const val DOWNLOADS_QUEUED_WARNING_THRESHOLD = 30
+        private val NON_RETRYABLE_HTTP_CODES = setOf(401, 403, 404, 410)
     }
 }
 

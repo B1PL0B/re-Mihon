@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
 import androidx.core.content.ContextCompat
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.net.toUri
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.base.BasePreferences
@@ -69,7 +70,17 @@ class ExtensionInstaller(
         activeSteps[downloadId] = step
 
         val job = scope.launch {
-            val tmpFile = File(context.cacheDir, "extension_${extension.pkgName}.apk")
+            if (!VALID_PKG_NAME_REGEX.matches(extension.pkgName)) {
+                logcat(LogPriority.WARN) { "Rejected invalid extension package name: ${extension.pkgName}" }
+                step.value = InstallStep.Error
+                return@launch
+            }
+            val tmpFile = File.createTempFile("extension_", ".apk", context.cacheDir)
+            if (tmpFile.canonicalFile.parentFile != context.cacheDir.canonicalFile) {
+                tmpFile.delete()
+                step.value = InstallStep.Error
+                return@launch
+            }
             try {
                 step.value = InstallStep.Downloading
                 val request = Request.Builder().url(extension.apkUrl).build()
@@ -87,12 +98,16 @@ class ExtensionInstaller(
                     }
                 }
 
-                // The store's index names the apk, but nothing ties what's served there to the store's key
+                // Verify store signature, exact package name, and version code match index metadata
                 val packageInfo = ExtensionLoader.getArchivePackageInfo(context, tmpFile)
-                    ?.takeIf { extension.store.signingKey in ExtensionLoader.getSignatures(it).orEmpty() }
+                    ?.takeIf { info ->
+                        info.packageName == extension.pkgName &&
+                            PackageInfoCompat.getLongVersionCode(info) == extension.versionCode &&
+                            extension.store.signingKey in ExtensionLoader.getSignatures(info).orEmpty()
+                    }
                 if (packageInfo == null) {
                     tmpFile.delete()
-                    throw Exception("Extension isn't signed with the key of ${extension.store.name}")
+                    throw Exception("Extension APK failed signature/package verification for ${extension.pkgName}")
                 }
 
                 ensureActive()
@@ -100,6 +115,7 @@ class ExtensionInstaller(
                 installApk(downloadId, tmpFile, packageInfo, isUpdateForPrivatelyInstalled)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
+                tmpFile.delete()
                 logcat(LogPriority.INFO, e)
                 step.value = InstallStep.Error
             }
@@ -209,5 +225,6 @@ class ExtensionInstaller(
     companion object {
         const val APK_MIME = "application/vnd.android.package-archive"
         const val EXTRA_DOWNLOAD_ID = "ExtensionInstaller.extra.DOWNLOAD_ID"
+        private val VALID_PKG_NAME_REGEX = Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)+$")
     }
 }

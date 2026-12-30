@@ -288,16 +288,15 @@ class PagerPageHolder(
         }
 
         val imageUrl = page.imageUrl
-        errorLayout?.actionOpenInWebView?.isVisible = imageUrl != null
-        if (imageUrl != null) {
-            if (imageUrl.startsWith("http", true)) {
-                errorLayout?.actionOpenInWebView?.viewer = viewer
-                errorLayout?.actionOpenInWebView?.setOnClickListener {
-                    val sourceId = viewer.activity.viewModel.manga?.source
+        val isHttpUrl = imageUrl?.startsWith("http", true) == true
+        errorLayout?.actionOpenInWebView?.isVisible = isHttpUrl
+        if (isHttpUrl && imageUrl != null) {
+            errorLayout?.actionOpenInWebView?.viewer = viewer
+            errorLayout?.actionOpenInWebView?.setOnClickListener {
+                val sourceId = viewer.activity.viewModel.manga?.source
 
-                    val intent = WebViewActivity.newIntent(context, imageUrl, sourceId)
-                    context.startActivity(intent)
-                }
+                val intent = WebViewActivity.newIntent(context, imageUrl, sourceId)
+                context.startActivity(intent)
             }
         }
 
@@ -312,7 +311,7 @@ class PagerPageHolder(
      * Removes the decode error layout from the holder, if found.
      */
     private fun removeErrorLayout() {
-        errorLayout?.root?.isVisible = false
+        errorLayout?.let { removeView(it.root) }
         errorLayout = null
     }
 }

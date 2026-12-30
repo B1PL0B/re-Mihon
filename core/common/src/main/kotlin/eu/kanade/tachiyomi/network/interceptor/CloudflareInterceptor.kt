@@ -204,7 +204,11 @@ class CloudflareInterceptor(
                     errorResponse: WebResourceResponse?,
                 ) {
                     if (request?.isForMainFrame == true) {
-                        if (errorResponse?.responseHeaders["cf-mitigated"] == "challenge") {
+                        val cfMitigated = errorResponse?.responseHeaders
+                            ?.entries
+                            ?.firstOrNull { it.key.equals("cf-mitigated", ignoreCase = true) }
+                            ?.value
+                        if (cfMitigated == "challenge") {
                             // Found the Cloudflare challenge page.
                             challengeFound = true
                         } else {

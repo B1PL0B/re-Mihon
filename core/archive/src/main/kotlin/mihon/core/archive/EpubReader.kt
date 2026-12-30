@@ -5,7 +5,10 @@ import org.jsoup.nodes.Document
 import org.jsoup.parser.Parser
 import java.io.Closeable
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 
 /**
  * Wrapper over ArchiveReader to load files in epub format.
@@ -22,6 +25,7 @@ class EpubReader(private val reader: ArchiveReader) : Closeable by reader {
      */
     fun getInputStream(entryName: String): InputStream? {
         return reader.getInputStream(entryName)
+            ?: decodePath(entryName).takeIf { it != entryName }?.let { reader.getInputStream(it) }
     }
 
     /**
@@ -40,9 +44,11 @@ class EpubReader(private val reader: ArchiveReader) : Closeable by reader {
     fun getPackageHref(): String {
         val meta = getInputStream(resolveZipPath("META-INF", "container.xml"))
         if (meta != null) {
-            val metaDoc = meta.use { Jsoup.parse(it, null, "", Parser.xmlParser()) }
+            val metaDoc = meta.use {
+                Jsoup.parse(it.readBoundedBytes(MAX_XML_BYTES).decodeToString(), "", Parser.xmlParser())
+            }
             val path = metaDoc.getElementsByTag("rootfile").first()?.attr("full-path")
-            if (path != null) {
+            if (!path.isNullOrBlank()) {
                 return path
             }
         }
@@ -53,7 +59,9 @@ class EpubReader(private val reader: ArchiveReader) : Closeable by reader {
      * Returns the package document where all the files are listed.
      */
     fun getPackageDocument(ref: String): Document {
-        return getInputStream(ref)!!.use { Jsoup.parse(it, null, "", Parser.xmlParser()) }
+        val stream = getInputStream(ref)
+            ?: throw IOException("EPUB package document not found: $ref")
+        return stream.use { Jsoup.parse(it.readBoundedBytes(MAX_XML_BYTES).decodeToString(), "", Parser.xmlParser()) }
     }
 
     /**
@@ -76,18 +84,49 @@ class EpubReader(private val reader: ArchiveReader) : Closeable by reader {
         val basePath = getParentDirectory(packageHref)
         pages.forEach { page ->
             val entryPath = resolveZipPath(basePath, page)
-            val document = getInputStream(entryPath)!!.use { Jsoup.parse(it, null, "") }
+            val stream = getInputStream(entryPath) ?: return@forEach
+            val document = stream.use { Jsoup.parse(it.readBoundedBytes(MAX_XML_BYTES).decodeToString(), "") }
             val imageBasePath = getParentDirectory(entryPath)
 
             document.allElements.forEach {
                 when (it.tagName()) {
-                    "img" -> result.add(resolveZipPath(imageBasePath, it.attr("src")))
-                    "image" -> result.add(resolveZipPath(imageBasePath, it.attr("xlink:href")))
+                    "img" -> {
+                        val src = it.attr("src")
+                        if (src.isNotBlank()) result.add(resolveZipPath(imageBasePath, decodePath(src)))
+                    }
+                    "image" -> {
+                        val href = it.attr("href").ifBlank { it.attr("xlink:href") }
+                        if (href.isNotBlank()) result.add(resolveZipPath(imageBasePath, decodePath(href)))
+                    }
                 }
             }
         }
 
         return result
+    }
+
+    private fun decodePath(path: String): String {
+        return try {
+            URLDecoder.decode(path, StandardCharsets.UTF_8.name())
+        } catch (_: Exception) {
+            path
+        }
+    }
+
+    private fun InputStream.readBoundedBytes(maxBytes: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val read = read(buf)
+            if (read == -1) break
+            total += read
+            if (total > maxBytes) {
+                throw IOException("EPUB entry exceeded maximum allowed size")
+            }
+            out.write(buf, 0, read)
+        }
+        return out.toByteArray()
     }
 
     /**
@@ -132,5 +171,9 @@ class EpubReader(private val reader: ArchiveReader) : Closeable by reader {
         } else {
             ""
         }
+    }
+
+    companion object {
+        private const val MAX_XML_BYTES = 10 * 1024 * 1024 // 10 MiB per XML/XHTML entry
     }
 }

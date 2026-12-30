@@ -5,11 +5,18 @@ import android.system.Os
 import android.system.OsConstants
 import me.zhanghai.android.libarchive.ArchiveException
 import java.io.Closeable
+import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.atomic.AtomicBoolean
 
 class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
     private val size = pfd.statSize
-    private val address = Os.mmap(0, size, OsConstants.PROT_READ, OsConstants.MAP_PRIVATE, pfd.fileDescriptor, 0)
+    private val closed = AtomicBoolean(false)
+    private val address = if (size > 0L) {
+        Os.mmap(0, size, OsConstants.PROT_READ, OsConstants.MAP_PRIVATE, pfd.fileDescriptor, 0)
+    } else {
+        throw IOException("Archive file is empty (0 bytes)")
+    }
 
     fun <T> useEntries(block: (Sequence<ArchiveEntry>) -> T): T = ArchiveInputStream(address, size).use {
         block(generateSequence { it.getNextEntry() })
@@ -33,6 +40,8 @@ class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
     }
 
     override fun close() {
-        Os.munmap(address, size)
+        if (closed.compareAndSet(false, true)) {
+            Os.munmap(address, size)
+        }
     }
 }

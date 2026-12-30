@@ -7,7 +7,7 @@ data class RestoreOptions(
     val libraryEntries: Boolean = true,
     val categories: Boolean = true,
     val appSettings: Boolean = true,
-    val extensionStores: Boolean = true,
+    val extensionStores: Boolean = false,
     val sourceSettings: Boolean = true,
 ) {
 

@@ -290,6 +290,13 @@ class ReaderViewModel(
             .run {
                 if (basePreferences.downloadedOnly.get()) {
                     filterDownloaded(manga, downloadCache)
+                        .let { filtered ->
+                            if (selectedChapter != null && filtered.none { it.id == selectedChapter.id }) {
+                                (filtered + selectedChapter).sortedBy { it.sourceOrder }
+                            } else {
+                                filtered
+                            }
+                        }
                 } else {
                     this
                 }
@@ -378,7 +385,9 @@ class ReaderViewModel(
                 )
 
                 chapterList = loadChapterList()
-                loadChapter(loader!!, chapterList.first { chapterId == it.chapter.id })
+                val targetChapter = chapterList.firstOrNull { chapterId == it.chapter.id }
+                    ?: error("Requested chapter of id $chapterId not found")
+                loadChapter(loader!!, targetChapter)
             } catch (e: Throwable) {
                 if (e is CancellationException) {
                     throw e
@@ -855,6 +864,8 @@ class ReaderViewModel(
         return ReadingMode.isPagerType(getMangaReadingMode())
     }
 
+    private val tallPageIndices = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+
     fun onPageDimensionsMeasured(page: ReaderPage, width: Int, height: Int) {
         if (page is InsertPage || page.index > 1 || width < MIN_AUTO_LONG_STRIP_WIDTH || height <= 0) return
         if (!shouldCheckAutoLongStrip()) return
@@ -862,8 +873,9 @@ class ReaderViewModel(
         val ratio = readerPreferences.autoDetectLongStripRatio.get() / 10f
         if (height.toFloat() < width.toFloat() * ratio) return
 
-        // Switch immediately if either of the first 2 images meets the tall aspect ratio threshold
-        if (autoLongStripTriggered.compareAndSet(false, true)) {
+        // Require 2 distinct tall pages (index 0 and 1) before permanently switching to Long Strip
+        tallPageIndices.add(page.index)
+        if (tallPageIndices.size >= 2 && autoLongStripTriggered.compareAndSet(false, true)) {
             setMangaReadingModeInternal(ReadingMode.WEBTOON, preserveCurrentPage = true)
         }
     }

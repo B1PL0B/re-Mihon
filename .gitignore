@@ -22,6 +22,10 @@ local.properties
 *.keystore
 google-services.json
 
+# Root markdown docs (keep only README.md)
+/*.md
+!/README.md
+
 # AI agent instructions, plans & session logs
 AGENTS.md
 CLAUDE.md

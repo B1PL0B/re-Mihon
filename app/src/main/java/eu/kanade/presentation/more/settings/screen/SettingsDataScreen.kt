@@ -341,6 +341,8 @@ object SettingsDataScreen : SearchableSettings {
                             loaded = true,
                         )
                     }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (_: Exception) {
                     BackupHealth(loaded = true)
                 }
@@ -543,7 +545,7 @@ object SettingsDataScreen : SearchableSettings {
                 options = exportOptions,
                 onConfirm = { options ->
                     exportOptions = options
-                    saveFileLauncher.launch("mihon_library.csv")
+                    saveFileLauncher.launch("remihon_library.csv")
                 },
                 onDismissRequest = { showDialog = false },
             )

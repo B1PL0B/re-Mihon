@@ -5,9 +5,11 @@ import android.net.Uri
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.backup.models.BackupTracking
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
 import tachiyomi.domain.source.service.SourceManager
+import java.io.InputStream
 
 @Inject
 class BackupFileValidator(
@@ -30,6 +32,8 @@ class BackupFileValidator(
             backupDecoder.decodeMetadata(uri, TrackedManga.serializer()) { manga ->
                 manga.tracking.mapTo(trackerIds) { it.syncId }
             }.backup
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             throw IllegalStateException("This backup file is corrupted or incomplete.", e)
         }
@@ -65,9 +69,8 @@ class BackupFileValidator(
         } ?: throw IllegalStateException("Unable to open the selected backup file.")
 
         stream.use { input ->
-            val header = ByteArray(2)
-            val bytesRead = input.read(header)
-            if (bytesRead < 2) {
+            val header = readHeaderBytes(input, 2)
+            if (header == null) {
                 throw IllegalStateException("This backup file is empty (0 bytes).")
             }
             val isGzip = header[0] == GZIP_MAGIC_BYTE_0 && header[1] == GZIP_MAGIC_BYTE_1
@@ -92,13 +95,22 @@ class BackupFileValidator(
         private const val GZIP_MAGIC_BYTE_0: Byte = 0x1F
         private const val GZIP_MAGIC_BYTE_1: Byte = 0x8B.toByte()
 
+        private fun readHeaderBytes(input: InputStream, count: Int): ByteArray? {
+            val header = ByteArray(count)
+            var total = 0
+            while (total < count) {
+                val read = input.read(header, total, count - total)
+                if (read == -1) return null
+                total += read
+            }
+            return header
+        }
+
         fun isValidGzipBackup(context: Context, uri: Uri): Boolean {
             return try {
                 context.contentResolver.openInputStream(uri)?.use { input ->
-                    val header = ByteArray(2)
-                    input.read(header) == 2 &&
-                        header[0] == GZIP_MAGIC_BYTE_0 &&
-                        header[1] == GZIP_MAGIC_BYTE_1
+                    val header = readHeaderBytes(input, 2) ?: return@use false
+                    header[0] == GZIP_MAGIC_BYTE_0 && header[1] == GZIP_MAGIC_BYTE_1
                 } ?: false
             } catch (_: Exception) {
                 false

@@ -15,10 +15,10 @@ import eu.kanade.presentation.more.stats.data.StatsData
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.SManga
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tachiyomi.domain.history.interactor.GetTotalReadDuration
@@ -73,7 +73,7 @@ class StatsViewModel(
             val overviewStatData = StatsData.Overview(
                 libraryMangaCount = distinctLibraryManga.size,
                 completedMangaCount = distinctLibraryManga.count {
-                    it.manga.status.toInt() == SManga.COMPLETED && it.unreadCount == 0L
+                    it.totalChapters > 0 && it.manga.status.toInt() == SManga.COMPLETED && it.unreadCount == 0L
                 },
                 totalReadDuration = totalReadDuration,
             )
@@ -123,14 +123,16 @@ class StatsViewModel(
         val today = LocalDate.now(zone)
         val countsByDay = HashMap<LocalDate, Int>()
 
-        val historyEntries = try {
-            historyRepository.getHistory("").first()
+        val sinceMillis = today.minusDays(365).atStartOfDay(zone).toInstant().toEpochMilli()
+        val timestamps = try {
+            historyRepository.getReadTimestampsSince(sinceMillis)
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             emptyList()
         }
 
-        historyEntries.forEach { entry ->
-            val readAt = entry.readAt?.toEpochMilliseconds() ?: return@forEach
+        timestamps.forEach { readAt ->
             if (readAt <= 0L) return@forEach
             val day = Instant.ofEpochMilli(readAt).atZone(zone).toLocalDate()
             countsByDay[day] = (countsByDay[day] ?: 0) + 1
@@ -210,15 +212,15 @@ class StatsViewModel(
 
     private fun getTrackMeanScore(scoredMangaTrackMap: Map<Long, List<Track>>): Double {
         return scoredMangaTrackMap
-            .map { (_, tracks) ->
-                tracks.map(::get10PointScore).average()
+            .mapNotNull { (_, tracks) ->
+                tracks.mapNotNull(::get10PointScore).takeIf { it.isNotEmpty() }?.average()
             }
             .fastFilter { !it.isNaN() }
             .average()
     }
 
-    private fun get10PointScore(track: Track): Double {
-        val service = trackerManager.get(track.trackerId)!!
+    private fun get10PointScore(track: Track): Double? {
+        val service = trackerManager.get(track.trackerId) ?: return null
         return service.get10PointScore(track)
     }
 

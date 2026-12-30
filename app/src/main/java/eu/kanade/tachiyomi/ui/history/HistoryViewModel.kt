@@ -169,6 +169,11 @@ class HistoryViewModel(
     fun removeFromHistory(history: HistoryWithRelations) {
         viewModelScope.launch {
             removeHistory.await(history)
+            val key = history.mangaId.toString()
+            val pinned = historyPinnedMangaIds.get()
+            if (key in pinned) {
+                historyPinnedMangaIds.set(pinned - key)
+            }
         }
     }
 

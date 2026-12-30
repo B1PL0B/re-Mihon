@@ -95,6 +95,8 @@ fun WebView.setDefaultSettings() {
         useWideViewPort = true
         loadWithOverviewMode = true
         cacheMode = WebSettings.LOAD_DEFAULT
+        allowFileAccess = false
+        allowContentAccess = false
 
         // Handle popups properly
         setSupportMultipleWindows(true)
@@ -105,7 +107,7 @@ fun WebView.setDefaultSettings() {
         displayZoomControls = false
     }
 
-    CookieManager.getInstance().acceptThirdPartyCookies(this)
+    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 }
 
 /**

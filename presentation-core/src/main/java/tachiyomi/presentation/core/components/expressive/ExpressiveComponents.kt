@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -377,15 +378,17 @@ fun ExpressiveSwitch(
     Box(
         modifier = modifier
             .size(width = 56.dp, height = 32.dp)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
             .clip(CircleShape)
             .background(trackColor)
             .border(width = 2.dp, color = borderColor, shape = CircleShape)
-            .clickable(
+            .toggleable(
+                value = checked,
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 enabled = enabled,
                 role = Role.Switch,
-                onClick = { onCheckedChange(!checked) },
+                onValueChange = onCheckedChange,
             ),
         contentAlignment = Alignment.CenterStart,
     ) {

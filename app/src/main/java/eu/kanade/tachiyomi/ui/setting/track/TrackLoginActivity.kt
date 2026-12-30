@@ -58,8 +58,8 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
     }
 
     private suspend fun handleComick(code: String?, state: String?) {
-        if (state == null) {
-            logcat(LogPriority.WARN) { "Did not receive state parameter from Comick OAuth" }
+        if (state.isNullOrBlank()) {
+            logcat(LogPriority.WARN) { "Did not receive valid state parameter from Comick OAuth" }
             return
         }
         if (code != null) {
@@ -81,8 +81,8 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
     }
 
     private suspend fun handleMangaBaka(code: String?, state: String?) {
-        if (state == null) {
-            logcat(LogPriority.WARN) { "Did not receive state parameter from MangaBaka OAuth" }
+        if (state.isNullOrBlank()) {
+            logcat(LogPriority.WARN) { "Did not receive valid state parameter from MangaBaka OAuth" }
             return
         }
         if (code != null) {

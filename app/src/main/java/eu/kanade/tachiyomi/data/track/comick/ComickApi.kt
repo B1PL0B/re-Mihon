@@ -265,7 +265,12 @@ class ComickApi(
         }
     }
 
-    fun verifyOAuthState(state: String): Boolean = state == oauthStateParam
+    fun verifyOAuthState(state: String): Boolean {
+        val expected = oauthStateParam
+        oauthStateParam = ""
+        if (expected.isBlank() || state.isBlank()) return false
+        return java.security.MessageDigest.isEqual(expected.toByteArray(), state.toByteArray())
+    }
 
     companion object {
         private const val CLIENT_ID = "SGrUojDvbgqfhSCQbwfCjUPIccYMJdBH"

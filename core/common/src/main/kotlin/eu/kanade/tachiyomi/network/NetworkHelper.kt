@@ -47,6 +47,11 @@ class NetworkHelper(
                 if (preferences.redactSensitiveHeaders.get()) {
                     redactHeader("Authorization")
                     redactHeader("Auth")
+                    redactHeader("Cookie")
+                    redactHeader("Set-Cookie")
+                    redactHeader("Proxy-Authorization")
+                    redactHeader("X-API-Key")
+                    redactHeader("X-Auth-Token")
                 }
             }
             builder.addNetworkInterceptor(httpLoggingInterceptor)

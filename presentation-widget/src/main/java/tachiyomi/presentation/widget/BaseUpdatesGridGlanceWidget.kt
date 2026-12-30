@@ -79,10 +79,11 @@ abstract class BaseUpdatesGridGlanceWidget : GlanceAppWidget() {
 
         val manager = GlanceAppWidgetManager(context)
         val ids = manager.getGlanceIds(javaClass)
-        val (rowCount, columnCount) = ids
+        val largestSize = ids
             .flatMap { manager.getAppWidgetSizes(it) }
-            .maxBy { it.height.value * it.width.value }
-            .calculateRowAndColumnCount(topPadding, bottomPadding)
+            .maxByOrNull { it.height.value * it.width.value }
+            ?: return
+        val (rowCount, columnCount) = largestSize.calculateRowAndColumnCount(topPadding, bottomPadding)
 
         provideContent {
             // If app lock enabled, don't do anything

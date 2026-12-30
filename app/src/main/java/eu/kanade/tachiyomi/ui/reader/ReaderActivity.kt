@@ -562,6 +562,7 @@ class ReaderActivity : BaseActivity() {
             showReadingModeToast(viewModel.getMangaReadingMode())
         }
 
+        loadingIndicator?.let { binding.readerContainer.removeView(it) }
         loadingIndicator = ReaderProgressIndicator(this)
         binding.readerContainer.addView(loadingIndicator)
 
@@ -894,22 +895,29 @@ class ReaderActivity : BaseActivity() {
                 .launchIn(lifecycleScope)
         }
 
+        private var customBrightnessJob: kotlinx.coroutines.Job? = null
+
         /**
          * Sets the display profile to [path].
          */
         private fun setDisplayProfile(path: String) {
-            val file = UniFile.fromUri(baseContext, path.toUri())
-            if (file != null && file.exists()) {
-                val inputStream = file.openInputStream()
-                val outputStream = ByteArrayOutputStream()
-                inputStream.use { input ->
-                    outputStream.use { output ->
-                        input.copyTo(output)
+            if (path.isBlank()) {
+                SubsamplingScaleImageView.setDisplayProfile(null)
+                ImageDecoder.displayProfile = null
+                return
+            }
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                val file = UniFile.fromUri(baseContext, path.toUri())
+                if (file != null && file.exists()) {
+                    val data = file.openInputStream().use { input ->
+                        ByteArrayOutputStream().use { output ->
+                            input.copyTo(output)
+                            output.toByteArray()
+                        }
                     }
+                    SubsamplingScaleImageView.setDisplayProfile(data)
+                    ImageDecoder.displayProfile = data
                 }
-                val data = outputStream.toByteArray()
-                SubsamplingScaleImageView.setDisplayProfile(data)
-                ImageDecoder.displayProfile = data
             }
         }
 
@@ -928,8 +936,10 @@ class ReaderActivity : BaseActivity() {
          * Sets the custom brightness overlay according to [enabled].
          */
         private fun setCustomBrightness(enabled: Boolean) {
+            customBrightnessJob?.cancel()
+            customBrightnessJob = null
             if (enabled) {
-                readerPreferences.customBrightnessValue.changes()
+                customBrightnessJob = readerPreferences.customBrightnessValue.changes()
                     .sample(0.1.seconds)
                     .onEach(::setCustomBrightnessValue)
                     .launchIn(lifecycleScope)

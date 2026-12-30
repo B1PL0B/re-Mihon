@@ -9,7 +9,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.protobuf.ProtoBuf
+import okio.Buffer
 import okio.BufferedSource
+import okio.ForwardingSource
+import okio.Source
 import okio.buffer
 import okio.gzip
 import okio.source
@@ -65,22 +68,42 @@ class BackupDecoder(
     }
 
     private inline fun <T> read(uri: Uri, block: (BackupReader) -> T): T {
-        return context.contentResolver.openInputStream(uri)!!.use { inputStream ->
-            val source = inputStream.source().buffer()
+        val inputStream = context.contentResolver.openInputStream(uri)
+            ?: throw IOException(context.stringResource(MR.strings.invalid_backup_file_unknown))
+        return inputStream.use { stream ->
+            val source = stream.source().buffer()
 
             val peeked = source.peek().apply {
                 require(2)
             }
             val id1id2 = peeked.readShort()
             val backupSource: BufferedSource = when (id1id2.toInt()) {
-                0x1f8b -> source.gzip().buffer() // 0x1f8b is gzip magic bytes
+                0x1f8b -> LimitedSizeSource(source.gzip(), MAX_DECOMPRESSED_BYTES).buffer()
                 MAGIC_JSON_SIGNATURE1, MAGIC_JSON_SIGNATURE2, MAGIC_JSON_SIGNATURE3 -> {
                     throw IOException(context.stringResource(MR.strings.invalid_backup_file_json))
                 }
-                else -> source
+                else -> LimitedSizeSource(source, MAX_DECOMPRESSED_BYTES).buffer()
             }
 
             backupSource.use { block(BackupReader(it, parser)) }
+        }
+    }
+
+    private class LimitedSizeSource(
+        delegate: Source,
+        private val maxBytes: Long,
+    ) : ForwardingSource(delegate) {
+        private var bytesRead = 0L
+
+        override fun read(sink: Buffer, byteCount: Long): Long {
+            val read = super.read(sink, byteCount)
+            if (read > 0L) {
+                bytesRead += read
+                if (bytesRead > maxBytes) {
+                    throw IOException("Backup exceeds maximum allowed decompressed size ($maxBytes bytes).")
+                }
+            }
+            return read
         }
     }
 
@@ -102,5 +125,6 @@ class BackupDecoder(
         private const val MAGIC_JSON_SIGNATURE1 = 0x7b7d // `{}`
         private const val MAGIC_JSON_SIGNATURE2 = 0x7b22 // `{"`
         private const val MAGIC_JSON_SIGNATURE3 = 0x7b0a // `{\n`
+        private const val MAX_DECOMPRESSED_BYTES = 256L * 1024 * 1024 // 256 MiB safety cap
     }
 }

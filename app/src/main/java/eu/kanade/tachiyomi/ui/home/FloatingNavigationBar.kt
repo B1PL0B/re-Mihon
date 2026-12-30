@@ -164,7 +164,7 @@ fun FloatingNavigationBar(
                                 tab.options.icon?.let { painter ->
                                     Icon(
                                         painter = painter,
-                                        contentDescription = tab.options.title,
+                                        contentDescription = if (progress > 0.05f) null else tab.options.title,
                                         tint = contentTint,
                                         modifier = Modifier.size(23.dp),
                                     )

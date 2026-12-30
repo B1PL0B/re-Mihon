@@ -19,7 +19,10 @@ import mihon.data.extension.model.NetworkLegacyExtension
 import mihon.data.extension.model.NetworkLegacyExtensionRepo
 import mihon.data.extension.model.toAvailableExtensions
 import mihon.domain.extension.model.ExtensionStore
+import okio.Buffer
 import okio.BufferedSource
+import okio.ForwardingSource
+import okio.Source
 import okio.buffer
 import okio.gzip
 import tachiyomi.core.common.util.system.logcat
@@ -32,9 +35,25 @@ class ExtensionStoreService(
     private val json: Json,
     private val protoBuf: ProtoBuf,
 ) {
-    suspend fun fetch(indexUrl: String): Result<ExtensionStore> = withContext(Dispatchers.IO) { fetchStore(indexUrl) }
+    suspend fun fetch(indexUrl: String): Result<ExtensionStore> = withContext(Dispatchers.IO) {
+        fetchStore(indexUrl, visited = HashSet(), depth = 0)
+    }
 
-    private suspend fun fetchStore(indexUrl: String): Result<ExtensionStore> {
+    private suspend fun fetchStore(
+        indexUrl: String,
+        visited: MutableSet<String>,
+        depth: Int,
+    ): Result<ExtensionStore> {
+        if (depth > MAX_REDIRECT_DEPTH) {
+            return Result.failure(IllegalStateException("Extension store redirect depth exceeded"))
+        }
+        if (!indexUrl.startsWith("https://", ignoreCase = true)) {
+            return Result.failure(IllegalArgumentException("Extension store URL must use HTTPS"))
+        }
+        if (!visited.add(indexUrl)) {
+            return Result.failure(IllegalStateException("Extension store redirect loop detected"))
+        }
+
         var updatedIndexUrl: String = indexUrl
         return try {
             val response = network.client.newCall(GET(updatedIndexUrl)).awaitSuccess()
@@ -60,7 +79,7 @@ class ExtensionStoreService(
                 }
 
                 if (networkStore is NetworkLegacyExtensionRepo && networkStore.indexV2 != null) {
-                    return fetchStore(networkStore.indexV2)
+                    return fetchStore(networkStore.indexV2, visited, depth + 1)
                 }
 
                 networkStore.toExtensionStore(updatedIndexUrl)
@@ -79,7 +98,9 @@ class ExtensionStoreService(
     suspend fun getExtensions(store: ExtensionStore): Result<List<Extension.Available>> = withContext(Dispatchers.IO) {
         try {
             val extensions = if (store.extensionListUrl != null) {
-                val response = network.client.newCall(GET(store.extensionListUrl!!)).awaitSuccess()
+                val url = store.extensionListUrl!!
+                require(url.startsWith("https://", ignoreCase = true)) { "Extension list URL must use HTTPS" }
+                val response = network.client.newCall(GET(url)).awaitSuccess()
                 response.body.source().decompressIfGzipped().use { source ->
                     when (source.peek().readByte()) {
                         // "{..."
@@ -91,6 +112,7 @@ class ExtensionStoreService(
                         .toAvailableExtensions(store)
                 }
             } else if (!store.isLegacy) {
+                require(store.indexUrl.startsWith("https://", ignoreCase = true)) { "Store URL must use HTTPS" }
                 val response = network.client.newCall(GET(store.indexUrl)).awaitSuccess()
                 response.body.source().decompressIfGzipped().use { source ->
                     when (source.peek().readByte()) {
@@ -103,6 +125,7 @@ class ExtensionStoreService(
                 }
             } else {
                 val storeBaseUrl = store.indexUrl.removeSuffix("/repo.json")
+                require(storeBaseUrl.startsWith("https://", ignoreCase = true)) { "Store URL must use HTTPS" }
                 val response = network.client.newCall(GET("$storeBaseUrl/index.min.json")).awaitSuccess()
                 response.body.source().use { source ->
                     json.decodeFromBufferedSource<List<NetworkLegacyExtension>>(source)
@@ -126,6 +149,30 @@ class ExtensionStoreService(
             }
         }
 
-        return if (isGzip) gzip().buffer() else this
+        val delegate: Source = if (isGzip) gzip() else this
+        return LimitedSizeSource(delegate, MAX_RESPONSE_BYTES).buffer()
+    }
+
+    private class LimitedSizeSource(
+        delegate: Source,
+        private val maxBytes: Long,
+    ) : ForwardingSource(delegate) {
+        private var bytesRead = 0L
+
+        override fun read(sink: Buffer, byteCount: Long): Long {
+            val read = super.read(sink, byteCount)
+            if (read > 0L) {
+                bytesRead += read
+                if (bytesRead > maxBytes) {
+                    throw IllegalStateException("Extension store response exceeded maximum allowed size")
+                }
+            }
+            return read
+        }
+    }
+
+    companion object {
+        private const val MAX_REDIRECT_DEPTH = 3
+        private const val MAX_RESPONSE_BYTES = 32L * 1024 * 1024 // 32 MiB
     }
 }

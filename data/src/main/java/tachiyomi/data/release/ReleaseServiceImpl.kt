@@ -9,12 +9,14 @@ import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.network.parseAs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.CacheControl
 import okhttp3.Headers
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody
 import tachiyomi.domain.release.interactor.GetApplicationRelease
 import tachiyomi.domain.release.model.Release
 import tachiyomi.domain.release.service.ReleaseService
@@ -83,24 +85,27 @@ class ReleaseServiceImpl(
             cache = CacheControl.FORCE_NETWORK,
         )
 
-        val apiResult: GithubRelease? = try {
-            val response = networkService.client.newCall(apiRequest).await()
-            response.use { res ->
-                when {
-                    res.code == HTTP_NOT_MODIFIED && hasCachedForRepo -> cachedRelease
-                    res.isSuccessful -> {
-                        val parsed = with(json) { res.parseAs<GithubRelease>() }
-                        cachedRepo = repository
-                        cachedEtag = res.header("ETag")
-                        cachedRelease = parsed
-                        parsed
-                    }
-                    res.code == HTTP_FORBIDDEN || res.code == HTTP_TOO_MANY_REQUESTS -> null
-                    else -> null
+        val response = try {
+            networkService.client.newCall(apiRequest).await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            throw IOException("Unable to reach GitHub. Please check your internet connection.", e)
+        }
+
+        val apiResult: GithubRelease? = response.use { res ->
+            when {
+                res.code == HTTP_NOT_MODIFIED && hasCachedForRepo -> cachedRelease
+                res.isSuccessful -> {
+                    val parsed = with(json) { res.parseAs<GithubRelease>() }
+                    cachedRepo = repository
+                    cachedEtag = res.header("ETag")
+                    cachedRelease = parsed
+                    parsed
                 }
+                res.code == HTTP_FORBIDDEN || res.code == HTTP_TOO_MANY_REQUESTS -> null
+                else -> null
             }
-        } catch (_: IOException) {
-            null
         }
 
         if (apiResult != null) return apiResult
@@ -123,8 +128,8 @@ class ReleaseServiceImpl(
                 .substringBefore('?')
                 .substringBefore('#')
                 .trim()
-            if (extractedTag.isEmpty()) {
-                throw IOException("No published release found for $repository.")
+            if (extractedTag.isEmpty() || !validTagRegex.matches(extractedTag)) {
+                throw IOException("No valid published release found for $repository.")
             }
             extractedTag
         }
@@ -137,10 +142,12 @@ class ReleaseServiceImpl(
             if (!res.isSuccessful) {
                 throw IOException("Unable to load release assets for $tag (HTTP ${res.code}).")
             }
-            res.body.string()
+            res.body.readBoundedString(MAX_WEB_RESPONSE_BYTES)
         }
 
-        val assets = apkHrefRegex.findAll(assetsHtml)
+        val repoPrefix = Regex.escape("/$repository/releases/download/")
+        val anchoredApkRegex = Regex("""href="($repoPrefix[^"<>]+\.apk)"""")
+        val assets = anchoredApkRegex.findAll(assetsHtml)
             .map { match ->
                 val path = match.groupValues[1]
                 val name = path.substringAfterLast('/')
@@ -166,6 +173,7 @@ class ReleaseServiceImpl(
             assets = assets,
         ).also { parsed ->
             cachedRepo = repository
+            cachedEtag = null // clear stale ETag when overwritten from web fallback
             cachedRelease = parsed
         }
     }
@@ -177,17 +185,60 @@ class ReleaseServiceImpl(
                 GET(url = atomUrl, cache = CacheControl.FORCE_NETWORK),
             ).await().use { res ->
                 if (!res.isSuccessful) return null
-                res.body.string()
+                res.body.readBoundedString(MAX_WEB_RESPONSE_BYTES)
             }
 
-            val entries = atomEntryRegex.findAll(xml).map { it.value }.toList()
-            val matchedEntry =
-                entries.firstOrNull { "/releases/tag/$tag" in it } ?: entries.firstOrNull() ?: return null
-            val rawHtml = atomContentRegex.find(matchedEntry)?.groupValues?.get(1) ?: return null
+            val entries = extractTagBlocks(xml, "entry")
+            val matchedEntry = entries.firstOrNull { "/releases/tag/$tag\"" in it || "/releases/tag/$tag<" in it }
+                ?: return null
+            val rawHtml = extractInnerContent(matchedEntry, "content") ?: return null
             htmlToMarkdown(decodeHtmlEntities(rawHtml)).takeIf { it.isNotBlank() }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun ResponseBody.readBoundedString(maxBytes: Long): String {
+        val source = source()
+        val buffer = okio.Buffer()
+        var total = 0L
+        while (total < maxBytes) {
+            val read = source.read(buffer, minOf(8192L, maxBytes - total + 1L))
+            if (read == -1L) break
+            total += read
+            if (total > maxBytes) {
+                throw IOException("Release response exceeded maximum allowed size.")
+            }
+        }
+        return buffer.readUtf8()
+    }
+
+    private fun extractTagBlocks(xml: String, tagName: String): List<String> {
+        val blocks = mutableListOf<String>()
+        val openToken = "<$tagName"
+        val closeToken = "</$tagName>"
+        var searchFrom = 0
+        while (true) {
+            val start = xml.indexOf(openToken, startIndex = searchFrom, ignoreCase = true)
+            if (start < 0) break
+            val end = xml.indexOf(closeToken, startIndex = start, ignoreCase = true)
+            if (end < 0) break
+            blocks += xml.substring(start, end + closeToken.length)
+            searchFrom = end + closeToken.length
+        }
+        return blocks
+    }
+
+    private fun extractInnerContent(xml: String, tagName: String): String? {
+        val openStart = xml.indexOf("<$tagName", ignoreCase = true)
+        if (openStart < 0) return null
+        val openEnd = xml.indexOf('>', startIndex = openStart)
+        if (openEnd < 0) return null
+        val closeStart = xml.indexOf("</$tagName>", startIndex = openEnd + 1, ignoreCase = true)
+        if (closeStart < 0) return null
+        return xml.substring(openEnd + 1, closeStart)
     }
 
     private fun decodeHtmlEntities(input: String): String {
@@ -198,6 +249,14 @@ class ReleaseServiceImpl(
             .replace("&#39;", "'")
             .replace("&apos;", "'")
             .replace("&nbsp;", " ")
+            .replace(hexEntityRegex) { match ->
+                val code = match.groupValues[1].toIntOrNull(16)
+                if (code != null && code in 1..0x10FFFF) {
+                    String(Character.toChars(code))
+                } else {
+                    match.value
+                }
+            }
             .replace(numericEntityRegex) { match ->
                 val code = match.groupValues[1].toIntOrNull()
                 if (code != null && code in 1..0x10FFFF) {
@@ -210,8 +269,18 @@ class ReleaseServiceImpl(
     }
 
     private fun htmlToMarkdown(html: String): String {
-        return html
-            .replace(svgBlockRegex, "")
+        var cleaned = html
+        while (true) {
+            val s = cleaned.indexOf("<svg", ignoreCase = true)
+            if (s < 0) break
+            val e = cleaned.indexOf("</svg>", startIndex = s, ignoreCase = true)
+            if (e < 0) {
+                cleaned = cleaned.substring(0, s)
+                break
+            }
+            cleaned = cleaned.removeRange(s, e + 6)
+        }
+        return cleaned
             .replace(Regex("(?i)<br\\s*/?>"), "\n")
             .replace(Regex("(?i)<h[1-6][^>]*>"), "\n### ")
             .replace(Regex("(?i)</h[1-6]>"), "\n")
@@ -230,7 +299,7 @@ class ReleaseServiceImpl(
         }
 
         return if (!isFoss) {
-            map[Build.SUPPORTED_ABIS[0]] ?: map[null]
+            Build.SUPPORTED_ABIS.firstNotNullOfOrNull { abi -> map[abi] } ?: map[null]
         } else {
             map[FOSS]
         }
@@ -241,15 +310,14 @@ class ReleaseServiceImpl(
         private const val HTTP_NOT_MODIFIED = 304
         private const val HTTP_FORBIDDEN = 403
         private const val HTTP_TOO_MANY_REQUESTS = 429
+        private const val MAX_WEB_RESPONSE_BYTES = 2L * 1024 * 1024 // 2 MiB
 
         private val BUILD_TYPES = listOf(FOSS, "arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 
-        private val apkHrefRegex = Regex("""href="(/[^"]+/releases/download/[^"]+\.apk)"""")
-        private val atomEntryRegex = Regex("""(?s)<entry>.*?</entry>""")
-        private val atomContentRegex = Regex("""(?s)<content[^>]*>(.*?)</content>""")
-        private val svgBlockRegex = Regex("""(?is)<svg.*?</svg>""")
+        private val validTagRegex = Regex("""^[A-Za-z0-9._-]+$""")
         private val htmlTagRegex = Regex("""<[^>]+>""")
         private val numericEntityRegex = Regex("""&#(\d+);""")
+        private val hexEntityRegex = Regex("""&#[xX]([0-9A-Fa-f]+);""")
 
         /**
          * Regular expression that matches a mention to a valid GitHub username, like it's

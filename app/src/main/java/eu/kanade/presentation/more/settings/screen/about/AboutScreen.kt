@@ -390,6 +390,8 @@ object AboutScreen : Screen() {
                         context.toast(MR.strings.update_check_eol)
                     }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 val friendly = e.message?.takeIf { it.isNotBlank() }
                     ?: "Couldn't check for updates. Please try again."

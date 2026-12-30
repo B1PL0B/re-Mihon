@@ -350,10 +350,12 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
     private fun refreshAdapter() {
         val position = layoutManager.findLastEndVisibleItemPosition()
         adapter.refresh()
-        adapter.notifyItemRangeChanged(
-            max(0, position - 3),
-            min(position + 3, adapter.itemCount - 1),
-        )
+        val start = max(0, position - 3)
+        val end = min(position + 3, adapter.itemCount - 1)
+        val count = (end - start + 1).coerceAtLeast(0)
+        if (count > 0) {
+            adapter.notifyItemRangeChanged(start, count)
+        }
     }
 }
 

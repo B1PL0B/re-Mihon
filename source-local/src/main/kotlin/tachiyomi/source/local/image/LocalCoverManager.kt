@@ -39,11 +39,25 @@ class LocalCoverManager(
             return null
         }
 
-        val targetFile = find(manga.url) ?: directory.createFile(DEFAULT_COVER_NAME)!!
+        val targetFile = find(manga.url) ?: directory.createFile(DEFAULT_COVER_NAME) ?: run {
+            inputStream.close()
+            return null
+        }
 
         inputStream.use { input ->
             targetFile.openOutputStream().use { output ->
-                input.copyTo(output)
+                val buffer = ByteArray(8192)
+                var total = 0L
+                val maxCoverBytes = 50L * 1024 * 1024 // 50 MiB safety cap
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read == -1) break
+                    total += read
+                    if (total > maxCoverBytes) {
+                        throw java.io.IOException("Cover image exceeded maximum allowed size")
+                    }
+                    output.write(buffer, 0, read)
+                }
             }
         }
 

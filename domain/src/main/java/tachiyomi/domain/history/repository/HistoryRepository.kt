@@ -13,6 +13,8 @@ interface HistoryRepository {
 
     suspend fun getTotalReadDuration(): Long
 
+    suspend fun getReadTimestampsSince(since: Long): List<Long>
+
     suspend fun getHistoryByMangaId(mangaId: Long): List<History>
 
     suspend fun getHistoryByMangaIds(mangaIds: List<Long>): Map<Long, List<History>>

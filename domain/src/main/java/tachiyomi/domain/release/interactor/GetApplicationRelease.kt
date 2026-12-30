@@ -30,17 +30,18 @@ class GetApplicationRelease(
         versionName: String,
         versionTag: String,
     ): Boolean {
-        // Removes prefixes like "r" or "v"
-        val newVersion = versionTag.replace("[^\\d.]".toRegex(), "")
         return if (isNightly) {
             // Nightly builds: based on releases tagged as something like "r1234"
-            newVersion.toInt() > commitCount
+            val newBuild = versionTag.replace("[^\\d]".toRegex(), "").toIntOrNull() ?: return false
+            newBuild > commitCount
         } else {
-            // Release builds: based on releases tagged as something like "v1.0.0"
-            val oldVersion = versionName.replace("[^\\d.]".toRegex(), "")
+            // Strip prerelease suffixes (e.g. "v1.0.0-beta.2" -> "1.0.0") so prereleases never beat stable
+            val cleanNew = versionTag.trim().removePrefix("v").substringBefore('-').substringBefore('+')
+            val cleanOld = versionName.trim().removePrefix("v").substringBefore('-').substringBefore('+')
 
-            val newSemVer = newVersion.split(".").filter { it.isNotEmpty() }.map { it.toInt() }
-            val oldSemVer = oldVersion.split(".").filter { it.isNotEmpty() }.map { it.toInt() }
+            val newSemVer = cleanNew.split(".").map { it.toIntOrNull() ?: return false }
+            val oldSemVer = cleanOld.split(".").map { it.toIntOrNull() ?: return false }
+            if (newSemVer.isEmpty() || oldSemVer.isEmpty()) return false
 
             val maxLen = maxOf(newSemVer.size, oldSemVer.size)
             for (index in 0 until maxLen) {

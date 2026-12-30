@@ -2,6 +2,7 @@ package eu.kanade.presentation.webview
 
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Message
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
@@ -145,20 +146,26 @@ fun WebViewScreenContent(
                 view: WebView?,
                 request: WebResourceRequest?,
             ): Boolean {
-                val url = request?.url?.toString() ?: return false
+                val uri = request?.url ?: return false
+                val scheme = uri.scheme?.lowercase() ?: return true
 
-                // Ignore intents urls
-                if (url.startsWith("intent://")) return true
+                // Block unsafe / non-web schemes explicitly
+                if (scheme != "http" && scheme != "https") return true
 
-                // Only send source headers to the source itself
-                if (request.url.host != headersHost) return false
+                // Only apply source headers for main-frame navigations to the exact origin
+                if (!request.isForMainFrame) return false
+                val initialUri = headersHost?.let { Uri.parse("https://$it") }
+                if (uri.host != headersHost ||
+                    (initialUri != null && uri.port != initialUri.port && uri.port != -1) ||
+                    scheme != "https"
+                ) {
+                    return false
+                }
 
-                // Only open valid web urls
-                if (url.startsWith("http") || url.startsWith("https")) {
-                    if (url != view?.url) {
-                        view?.loadUrl(url, headers)
-                        return true
-                    }
+                val url = uri.toString()
+                if (url != view?.url) {
+                    view?.loadUrl(url, headers)
+                    return true
                 }
 
                 return false

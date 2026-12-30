@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v1.0.0)'
+        description: 'Release tag (e.g. v1.0.2)'
         required: true
         type: string
 
@@ -32,12 +32,22 @@ jobs:
     steps:
       - name: Get tag name
         id: extract
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
           else
-            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+            TAG="$REF_NAME"
           fi
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$'; then
+            echo "Invalid release tag format: $TAG" >&2
+            exit 1
+          fi
+          printf 'tag=%s\n' "$TAG" >> "$GITHUB_OUTPUT"
 
   build:
     if: github.repository == 'B1PL0B/re-Mihon'
@@ -50,11 +60,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.get_tag.outputs.tag }}
+          REPO: ${{ github.repository }}
         run: |
-          set -e
+          set -euo pipefail
           AUTH=$(printf "x-access-token:%s" "$GH_TOKEN" | base64 -w0)
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" \
-            clone --depth 1 --branch "$TAG" "https://github.com/${{ github.repository }}.git" .
+            clone --depth 1 --branch "$TAG" "https://github.com/${REPO}.git" .
 
       - name: Set up JDK
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
@@ -80,14 +91,24 @@ jobs:
           keyAlias: ${{ secrets.ALIAS }}
           keyPassword: ${{ secrets.KEY_PASSWORD }}
 
-      - name: Rename APKs
+      - name: Rename APKs and generate checksums
+        env:
+          TAG: ${{ needs.get_tag.outputs.tag }}
         run: |
-          set -e
-          TAG="${{ needs.get_tag.outputs.tag }}"
+          set -euo pipefail
           mv app/build/outputs/apk/release/app-arm64-v8a-release.apk "re-mihon-arm64-v8a-${TAG}.apk"
           mv app/build/outputs/apk/release/app-armeabi-v7a-release.apk "re-mihon-armeabi-v7a-${TAG}.apk"
           mv app/build/outputs/apk/release/app-x86-release.apk "re-mihon-x86-${TAG}.apk"
           mv app/build/outputs/apk/release/app-x86_64-release.apk "re-mihon-x86_64-${TAG}.apk"
+          sha256sum \
+            "re-mihon-arm64-v8a-${TAG}.apk" \
+            "re-mihon-armeabi-v7a-${TAG}.apk" \
+            "re-mihon-x86-${TAG}.apk" \
+            "re-mihon-x86_64-${TAG}.apk" > SHA256SUMS.txt
+
+      - name: Clean up signing keystore
+        if: always()
+        run: rm -f "${{ runner.temp }}/release.keystore"
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -98,6 +119,7 @@ jobs:
             re-mihon-armeabi-v7a-${{ needs.get_tag.outputs.tag }}.apk
             re-mihon-x86-${{ needs.get_tag.outputs.tag }}.apk
             re-mihon-x86_64-${{ needs.get_tag.outputs.tag }}.apk
+            SHA256SUMS.txt
 
   release:
     if: github.repository == 'B1PL0B/re-Mihon'
@@ -125,6 +147,7 @@ jobs:
             re-mihon-armeabi-v7a-${{ needs.get_tag.outputs.tag }}.apk
             re-mihon-x86-${{ needs.get_tag.outputs.tag }}.apk
             re-mihon-x86_64-${{ needs.get_tag.outputs.tag }}.apk
+            SHA256SUMS.txt
           draft: false
           prerelease: false
           token: ${{ github.token }}

@@ -2,6 +2,8 @@ package eu.kanade.tachiyomi.ui.more
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -32,6 +34,8 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
 
 @AssistedInject
 class NewUpdateScreenModel(
@@ -52,8 +56,11 @@ class NewUpdateScreenModel(
         fun create(changelogInfo: String, downloadLink: String): NewUpdateScreenModel
     }
 
+    private val updatesDir: File
+        get() = File(context.cacheDir, "updates").apply { mkdirs() }
+
     private val apkFile: File
-        get() = File(context.externalCacheDir, "update.apk")
+        get() = File(updatesDir, "update.apk")
 
     private var downloadJob: Job? = null
 
@@ -77,14 +84,12 @@ class NewUpdateScreenModel(
 
     private suspend fun downloadApk() {
         val progressListener = object : ProgressListener {
-            // Progress of the download
             var savedProgress = 0
-
-            // Keep track of the last update sent to avoid updating the state too often.
             var lastTick = 0L
 
             override fun update(bytesRead: Long, contentLength: Long, done: Boolean) {
-                val progress = (100 * (bytesRead.toFloat() / contentLength)).toInt()
+                if (contentLength <= 0L) return
+                val progress = ((100 * (bytesRead.toFloat() / contentLength)).toInt()).coerceIn(0, 100)
                 val currentTime = System.currentTimeMillis()
                 if (progress > savedProgress && currentTime - 200 > lastTick) {
                     savedProgress = progress
@@ -95,7 +100,45 @@ class NewUpdateScreenModel(
         }
 
         val response = network.client.newCachelessCallWithProgress(GET(downloadLink), progressListener).awaitSuccess()
-        response.body.source().saveTo(apkFile)
+        response.use { res ->
+            res.body.source().saveTo(apkFile)
+        }
+
+        if (!verifyDownloadedApk(apkFile)) {
+            apkFile.delete()
+            throw IOException("Downloaded update APK failed package/signature verification.")
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun verifyDownloadedApk(file: File): Boolean {
+        val pm = context.packageManager
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            PackageManager.GET_SIGNATURES
+        }
+        val archiveInfo = pm.getPackageArchiveInfo(file.absolutePath, flags) ?: return false
+        if (archiveInfo.packageName != context.packageName) return false
+
+        val installedInfo = pm.getPackageInfo(context.packageName, flags)
+        val archiveSigs = extractCertHashes(archiveInfo)
+        val installedSigs = extractCertHashes(installedInfo)
+        return archiveSigs.isNotEmpty() && archiveSigs == installedSigs
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractCertHashes(info: android.content.pm.PackageInfo): Set<String> {
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.signingInfo?.apkContentsSigners ?: info.signingInfo?.signingCertificateHistory
+        } else {
+            info.signatures
+        } ?: return emptySet()
+
+        val digest = MessageDigest.getInstance("SHA-256")
+        return signatures.mapTo(HashSet()) { sig ->
+            digest.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+        }
     }
 
     fun skipUpdate(versionName: String) {

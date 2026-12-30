@@ -179,23 +179,27 @@ class LocalSource(
             val mangaDirFiles = mangaDir.listFiles().orEmpty()
 
             val comicInfoFile = mangaDirFiles
-                .firstOrNull { it.name == COMIC_INFO_FILE }
+                .firstOrNull { it.name.equals(COMIC_INFO_FILE, ignoreCase = true) }
             val noXmlFile = mangaDirFiles
                 .firstOrNull { it.name == ".noxml" }
             val legacyJsonDetailsFile = mangaDirFiles
-                .firstOrNull { it.extension == "json" }
+                .firstOrNull { it.extension.equals("json", ignoreCase = true) }
 
             when {
                 // Top level ComicInfo.xml
                 comicInfoFile != null -> {
                     noXmlFile?.delete()
-                    setMangaDetailsFromComicInfoFile(comicInfoFile.openInputStream(), manga)
+                    comicInfoFile.openInputStream().use { stream ->
+                        setMangaDetailsFromComicInfoFile(stream, manga)
+                    }
                 }
 
                 // Old custom JSON format
                 // TODO: remove support for this entirely after a while
                 legacyJsonDetailsFile != null -> {
-                    json.decodeFromStream<MangaDetails>(legacyJsonDetailsFile.openInputStream()).run {
+                    legacyJsonDetailsFile.openInputStream().use { stream ->
+                        json.decodeFromStream<MangaDetails>(stream)
+                    }.run {
                         title?.let { manga.title = it }
                         author?.let { manga.author = it }
                         artist?.let { manga.artist = it }
@@ -205,14 +209,17 @@ class LocalSource(
                     }
                     // Replace with ComicInfo.xml file
                     val comicInfo = manga.getComicInfo()
-                    mangaDir
+                    val created = mangaDir
                         .createFile(COMIC_INFO_FILE)
                         ?.openOutputStream()
                         ?.use {
                             val comicInfoString = xml.encodeToString(ComicInfo.serializer(), comicInfo)
                             it.write(comicInfoString.toByteArray())
-                            legacyJsonDetailsFile.delete()
-                        }
+                            true
+                        } == true
+                    if (created) {
+                        legacyJsonDetailsFile.delete()
+                    }
                 }
 
                 // Copy ComicInfo.xml from chapter archive to top level if found
@@ -221,7 +228,9 @@ class LocalSource(
 
                     val copiedFile = copyComicInfoFileFromChapters(chapterArchives, mangaDir)
                     if (copiedFile != null) {
-                        setMangaDetailsFromComicInfoFile(copiedFile.openInputStream(), manga)
+                        copiedFile.openInputStream().use { stream ->
+                            setMangaDetailsFromComicInfoFile(stream, manga)
+                        }
                     } else {
                         // Avoid re-scanning
                         mangaDir.createFile(".noxml")
@@ -336,8 +345,19 @@ class LocalSource(
                             try {
                                 val format = Format.valueOf(chapterFile)
                                 if (format is Format.Epub) {
+                                    val chapter = this
+                                    val mangaCopy = SManga.create().apply {
+                                        url = manga.url
+                                        title = manga.title
+                                        artist = manga.artist
+                                        author = manga.author
+                                        description = manga.description
+                                        genre = manga.genre
+                                        status = manga.status
+                                        thumbnail_url = manga.thumbnail_url
+                                    }
                                     format.file.epubReader(context).use { epub ->
-                                        epub.fillMetadata(manga, this)
+                                        epub.fillMetadata(mangaCopy, chapter)
                                     }
                                 } else {
                                     getComicInfoForFormat(format) { stream ->
@@ -376,6 +396,13 @@ class LocalSource(
     fun getFormat(chapter: SChapter): Format {
         try {
             val (mangaDirName, chapterName) = chapter.url.split('/', limit = 2)
+            if (mangaDirName.isBlank() || chapterName.isBlank() ||
+                mangaDirName == "." || mangaDirName == ".." ||
+                chapterName == "." || chapterName == ".." ||
+                chapterName.contains('/') || chapterName.contains('\\') || mangaDirName.contains('\\')
+            ) {
+                throw IllegalArgumentException("Invalid local chapter path: ${chapter.url}")
+            }
             return fileSystem.getBaseDirectory()
                 ?.findFile(mangaDirName)
                 ?.findFile(chapterName)

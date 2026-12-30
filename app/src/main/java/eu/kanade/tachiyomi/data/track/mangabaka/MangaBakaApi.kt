@@ -265,7 +265,12 @@ class MangaBakaApi(
         }
     }
 
-    fun verifyOAuthState(state: String): Boolean = state == oauthStateParam
+    fun verifyOAuthState(state: String): Boolean {
+        val expected = oauthStateParam
+        oauthStateParam = ""
+        if (expected.isBlank() || state.isBlank()) return false
+        return java.security.MessageDigest.isEqual(expected.toByteArray(), state.toByteArray())
+    }
 
     private fun parseIsoDateAsLocalStartOfDay(isoDate: String?): Long? {
         // The v1 API returns full ISO 8601 strings with a midnight-UTC-truncated time component, regardless of the

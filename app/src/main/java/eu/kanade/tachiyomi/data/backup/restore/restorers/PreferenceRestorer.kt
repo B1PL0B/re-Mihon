@@ -16,6 +16,7 @@ import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import eu.kanade.tachiyomi.source.sourcePreferences
 import tachiyomi.core.common.preference.AndroidPreferenceStore
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.plusAssign
 import tachiyomi.domain.category.interactor.GetCategories
@@ -60,6 +61,10 @@ class PreferenceRestorer(
         val backupCategoriesById = backupCategories?.associateBy { it.id.toString() }.orEmpty()
         val prefs = preferenceStore.getAll()
         toRestore.forEach { (key, value) ->
+            if (isBlockedPreferenceKey(key)) {
+                Log.w("PreferenceRestorer", "Skipping restricted preference <$key>")
+                return@forEach
+            }
             try {
                 when (value) {
                     is IntPreferenceValue -> {
@@ -133,5 +138,24 @@ class PreferenceRestorer(
             preferenceStore.getStringSet(key) += ids
         }
         return true
+    }
+
+    private fun isBlockedPreferenceKey(key: String): Boolean {
+        return Preference.isAppState(key) ||
+            Preference.isPrivate(key) ||
+            key in BLOCKED_SENSITIVE_KEYS
+    }
+
+    companion object {
+        private val BLOCKED_SENSITIVE_KEYS = setOf(
+            "use_biometric_lock",
+            "lock_app_after",
+            "secure_screen_v2",
+            "verbose_logging",
+            "redact_sensitive_headers",
+            "trusted_extensions",
+            "doh_provider",
+            "default_user_agent",
+        )
     }
 }
