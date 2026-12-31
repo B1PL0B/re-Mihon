@@ -902,7 +902,7 @@ class ReaderActivity : BaseActivity() {
          */
         private fun setDisplayProfile(path: String) {
             if (path.isBlank()) {
-                SubsamplingScaleImageView.setDisplayProfile(null)
+                SubsamplingScaleImageView.setDisplayProfile(ByteArray(0))
                 ImageDecoder.displayProfile = null
                 return
             }
